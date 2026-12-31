@@ -22,6 +22,12 @@ MENTION_RE = re.compile(r"<@[!&]?\d+>")
 CLEAR_HISTORY_SECONDS = 120
 
 
+def pings_protected(content, protected_ids):
+    """True if content directly @mentions any protected user id."""
+    found = {int(i) for i in re.findall(r"<@!?(\d+)>", content or "")}
+    return bool(found & set(protected_ids))
+
+
 def count_mentions(content, mention_limit=5):
     """Every mention counts, even repeats of the same user (discord.py
     de-duplicates). @everyone/@here each count as a full mass mention."""
@@ -157,6 +163,44 @@ class AntiRaid(commands.Cog):
         content = message.content or ""
         key = (guild.id, message.author.id)
         now = time.time()
+        if config.get("ownerping", True):
+            protected = {guild.owner_id, self.bot.owner_id} - {None}
+            if (message.author.id not in protected
+                    and pings_protected(content, protected)):
+                self.bot_deleted.add(message.id)
+                try:
+                    await message.delete()
+                except discord.HTTPException:
+                    pass
+                hits = self.ownerping_hits[key]
+                hits.append(now)
+                self._prune(hits, 600, now)
+                strikes = len(hits)
+                limit = config.get("ownerping_strikes", 3)
+                if strikes >= limit:
+                    hits.clear()
+                    await self._punish(
+                        message.author,
+                        f"Pinging the owner ({limit} strikes)",
+                        content, message.channel, config)
+                else:
+                    try:
+                        await message.channel.send(
+                            f"{message.author.mention} don't ping the owner. "
+                            f"Strike {strikes}/{limit} — use a ticket or "
+                            f"ask staff instead.",
+                            delete_after=8,
+                            allowed_mentions=discord.AllowedMentions(
+                                users=[message.author]))
+                    except discord.HTTPException:
+                        pass
+                    await send_log(
+                        self.bot, guild, config["log_channel"],
+                        "🔕 Owner Ping Blocked",
+                        f"{message.author.mention} in "
+                        f"{message.channel.mention} · strike "
+                        f"{strikes}/{limit}\n>>> {content[:300]}")
+                return
         safe = self._is_safe_channel(config, message.channel)
         history = self.recent[key]
         if not safe:
@@ -204,6 +248,24 @@ class AntiRaid(commands.Cog):
                         pass
             await self._punish(message.author, reason, content,
                                message.channel, config)
+
+
+    @commands.command(name="ownerping")
+    @admin_only()
+    async def ownerping_cmd(self, ctx, state: str = None):
+        """$ownerping on/off — block normal members pinging the owner."""
+        config = cfg(self.bot, ctx.guild.id)["antiraid"]
+        if state and state.lower() in ("on", "off"):
+            config["ownerping"] = state.lower() == "on"
+            await self.bot.storage.save(ctx.guild.id)
+        status = "ON 🔕" if config.get("ownerping", True) else "OFF"
+        await ctx.send(embed=embed(
+            "🔕 Owner Ping Protection",
+            f"Status: **{status}**\n"
+            f"Normal members pinging the server/bot owner: message deleted "
+            f"+ strike. {config.get('ownerping_strikes', 3)} strikes in "
+            f"10 minutes = {config['mute_minutes']}m timeout.\n"
+            f"Staff (Manage Messages), whitelist and delegates are exempt."))
 
     @commands.command(name="lockdown")
     @admin_only()

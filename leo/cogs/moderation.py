@@ -12,7 +12,7 @@ from ..utils import parse_colour, parse_duration
 HELP_CATEGORIES = {
     "🛡 Security": ["$antinuke on/off", "$whitelist add/remove @user",
                     "$antiraid on/off", "$lockdown on/off",
-                    "$safechannel add/remove/list"],
+                    "$safechannel add/remove/list", "$ownerping on/off"],
     "🔨 Moderation": ["$ban @user [reason]", "$kick @user [reason]",
                       "$timeout @user 10m [reason]", "$untimeout @user",
                       "$warn @user [reason]", "$warnings @user",
