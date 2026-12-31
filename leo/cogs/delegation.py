@@ -9,11 +9,33 @@ Every bypass action is logged to the threat log channel where configured.
 """
 from datetime import datetime, timezone
 
+import re
+
 import discord
 from discord.ext import commands
 
 from ..helpers import cfg, embed, err, ok, send_log
 from ..utils import can_manage_role
+
+
+def _norm(name):
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def resolve_role(guild, text):
+    """Find a role by plain name — no mention needed.
+    Exact spelling first (case-insensitive), then normalised match
+    ignoring emojis/symbols, then substring."""
+    text = text.strip().lstrip("@").strip()
+    roles = [r for r in guild.roles if not r.is_default()]
+    for role in roles:
+        if role.name.lower() == text.lower():
+            return role
+    for role in roles:
+        if _norm(role.name) == _norm(text) and _norm(text):
+            return role
+    matches = [r for r in roles if _norm(text) and _norm(text) in _norm(r.name)]
+    return matches[0] if len(matches) == 1 else None
 
 
 def delegate_ids(bot):
@@ -116,23 +138,41 @@ class Delegation(commands.Cog):
                 f"Target: {member.mention}")
 
     @commands.command(name="give")
-    async def give_cmd(self, ctx, member: discord.Member, role: discord.Role):
-        """$give @user @role — owner/delegates bypass own hierarchy."""
-        await self._assign(ctx, member, role, add=True)
+    async def give_cmd(self, ctx, member: discord.Member, *, role: str):
+        """$give @user owner — plain role name works, no mention needed."""
+        found = resolve_role(ctx.guild, role)
+        if found is None:
+            return await ctx.send(embed=err(
+                "ROLE NOT FOUND",
+                f"No role matching **{role}**. Check the spelling."))
+        await self._assign(ctx, member, found, add=True)
 
     @commands.command(name="take")
-    async def take_cmd(self, ctx, member: discord.Member, role: discord.Role):
-        """$take @user @role"""
-        await self._assign(ctx, member, role, add=False)
+    async def take_cmd(self, ctx, member: discord.Member, *, role: str):
+        """$take @user owner"""
+        found = resolve_role(ctx.guild, role)
+        if found is None:
+            return await ctx.send(embed=err(
+                "ROLE NOT FOUND",
+                f"No role matching **{role}**. Check the spelling."))
+        await self._assign(ctx, member, found, add=False)
 
     @commands.command(name="rolemove", aliases=["move"])
-    async def rolemove_cmd(self, ctx, role: discord.Role, direction: str,
-                           target: discord.Role):
-        """$rolemove @role below @role — that's it. (above works too)"""
-        direction = direction.lower()
-        if direction not in ("below", "above"):
+    async def rolemove_cmd(self, ctx, *, args: str):
+        """$rolemove owner below admin — plain names, no mentions."""
+        match = re.match(r"(.+?)\s+(below|above)\s+(.+)", args.strip(),
+                         re.IGNORECASE)
+        if not match:
             return await ctx.send(embed=err(
                 "USAGE", "`$rolemove @role below @role`"))
+        role = resolve_role(ctx.guild, match.group(1))
+        direction = match.group(2).lower()
+        target = resolve_role(ctx.guild, match.group(3))
+        if role is None or target is None:
+            missing = match.group(1) if role is None else match.group(3)
+            return await ctx.send(embed=err(
+                "ROLE NOT FOUND",
+                f"No role matching **{missing}**. Check the spelling."))
         if role == target:
             return await ctx.send(embed=err(
                 "ROLEMOVE", "A role can't move relative to itself."))
