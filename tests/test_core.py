@@ -263,6 +263,15 @@ class MessageCheckerTests(unittest.TestCase):
             "Mass mention")
 
 
+class OwnerPingTests(unittest.TestCase):
+    def test_pings_protected(self):
+        from leo.cogs.antiraid import pings_protected
+        self.assertTrue(pings_protected("hi <@111>", {111, 222}))
+        self.assertTrue(pings_protected("hi <@!222>", {111, 222}))
+        self.assertFalse(pings_protected("hi <@333> <@&111>", {111, 222}))
+        self.assertFalse(pings_protected("no ping", {111}))
+
+
 class BackupTests(unittest.TestCase):
     def test_build_snapshot_skips_data_channel(self):
         from types import SimpleNamespace
