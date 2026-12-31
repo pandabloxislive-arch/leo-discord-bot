@@ -373,5 +373,25 @@ class AdminMuteTests(unittest.TestCase):
         self.assertEqual(admin_roles(member), [admin])
 
 
+class DesignCatalogueTests(unittest.TestCase):
+    def test_thousand_plus_designs_with_hierarchy(self):
+        from leo.designs import (design_count, design_from_text,
+                                 design_to_text, generate_design,
+                                 parse_design_id)
+        self.assertGreaterEqual(design_count(), 1000)
+        d = generate_design("gaming", "fire")
+        self.assertEqual(len(d["roles"]), 9)
+        self.assertEqual(d["roles"][0]["tier"], "administrator")
+        self.assertEqual(d["roles"][-1]["tier"], "member")
+        self.assertTrue(any(c["private"] for c in d["categories"]))
+        self.assertEqual(parse_design_id("neon-city-fire"),
+                         ("neon-city", "fire"))
+        roles, channels = design_to_text(d)
+        edited = design_from_text(
+            d, roles.replace("Game Master", "Big Boss"), channels)
+        self.assertIn("Big Boss", edited["roles"][0]["name"])
+        self.assertTrue(edited["custom"])
+
+
 if __name__ == "__main__":
     unittest.main()
