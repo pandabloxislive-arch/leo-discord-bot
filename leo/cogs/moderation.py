@@ -1,4 +1,5 @@
 """Moderation and utility commands, $ prefix, categorised help."""
+import os
 from datetime import timedelta
 
 import discord
@@ -43,11 +44,19 @@ class Moderation(commands.Cog):
 
     @commands.command(name="help")
     async def help_cmd(self, ctx):
-        e = embed("🦁 Leo — Commands", "Prefix: `$`")
+        from .embeds import build_container
+        sections = []
         for category, lines in HELP_CATEGORIES.items():
-            e.add_field(name=category, value="\n".join(f"`{l}`" for l in lines),
-                        inline=False)
-        await ctx.send(embed=e)
+            sections.append(f"**{category}**")
+            sections.extend(f"╰ `{line}`" for line in lines)
+            sections.append("")
+        dashboard = os.environ.get("DASHBOARD_URL", "").rstrip("/")
+        footer = (f"🦁 Full help centre: {dashboard}/help" if dashboard
+                  else "🦁 Leo · prefix $")
+        view = build_container("🦁 LEO HELP CENTRE",
+                               "\n".join(sections).strip(),
+                               colour=0x00E5FF, footer=footer)
+        await ctx.send(view=view)
 
     @commands.command(name="ping")
     async def ping_cmd(self, ctx):
