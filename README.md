@@ -45,6 +45,11 @@ dashboard. Prefix: `$`.
   Regular members keep normal Discord hierarchy. Every bypass action is
   logged; anti-nuke exempts delegates for role actions but still logs them.
   Delegate list is view-only on the dashboard Moderation page.
+- **Embed Builder** — `$embed rules/welcome/announcement [#channel] [#hex]`
+  posts cute Components V2 containers (accent colour, banner/divider
+  images, separator, styled markdown text, footer) like designer rulebooks.
+  `$embed custom #channel #hex Title | body | footer` for your own text;
+  attach an image to the command to use it as the banner. Admin only.
 - **Dashboard** — futuristic dark-glass 4-page website (Overview,
   Moderation & Commands, Anti-Nuke & Anti-Raid, Tickets & Designer) with
   Discord OAuth login, animated particle/grid background, glowing stat
