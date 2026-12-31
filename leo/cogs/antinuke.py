@@ -89,7 +89,7 @@ class AntiNuke(commands.Cog):
             f"**Action:** {key} x{count} in {config['window_seconds']}s\n"
             f"**Result:** {result}", colour=0xE74C3C)
 
-    @commands.command(name="antinuke")
+    @commands.command(name="antinuke", aliases=["an"])
     @admin_only()
     async def antinuke_cmd(self, ctx, state: str = None):
         """$antinuke on/off — toggle anti-nuke."""

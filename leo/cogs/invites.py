@@ -93,7 +93,7 @@ class Invites(commands.Cog):
                        f"{member.mention} left"
                        + (f" (invited by <@{inviter_id}>)" if inviter_id else ""))
 
-    @commands.command(name="invites")
+    @commands.command(name="invites", aliases=["inv"])
     async def invites_cmd(self, ctx, member: discord.Member = None):
         """$invites [@user] — Total / Fakes / Left / Net."""
         member = member or ctx.author

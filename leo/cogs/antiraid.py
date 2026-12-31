@@ -271,7 +271,7 @@ class AntiRaid(commands.Cog):
                                message.channel, config)
 
 
-    @commands.command(name="ownerping")
+    @commands.command(name="ownerping", aliases=["op"])
     @admin_only()
     async def ownerping_cmd(self, ctx, state: str = None):
         """$ownerping on/off — block normal members pinging the owner."""
@@ -288,7 +288,7 @@ class AntiRaid(commands.Cog):
             f"timeout + told to make a ticket.\n"
             f"Only members with Administrator permission are exempt."))
 
-    @commands.command(name="lockdown")
+    @commands.command(name="lockdown", aliases=["ld"])
     @admin_only()
     async def lockdown_cmd(self, ctx, state: str):
         """$lockdown on/off — kick new joins while active."""
@@ -300,7 +300,7 @@ class AntiRaid(commands.Cog):
         await ctx.send(embed=embed("Lockdown",
                                    f"Lockdown is now **{'ON — new joins kicked' if config['lockdown'] else 'OFF'}**."))
 
-    @commands.command(name="antiraid")
+    @commands.command(name="antiraid", aliases=["ar"])
     @admin_only()
     async def antiraid_cmd(self, ctx, state: str = None):
         """$antiraid on/off — toggle anti-raid + message checker."""

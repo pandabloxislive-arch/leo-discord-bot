@@ -153,7 +153,7 @@ class Backup(commands.Cog):
         await self.bot.wait_until_ready()
         await asyncio.sleep(60)  # let storage finish loading first
 
-    @commands.command(name="backup")
+    @commands.command(name="backup", aliases=["bk"])
     @admin_only()
     async def backup_cmd(self, ctx, action: str = "list",
                          snapshot_id: str = None):

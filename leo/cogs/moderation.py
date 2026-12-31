@@ -6,7 +6,7 @@ from datetime import timedelta
 import discord
 from discord.ext import commands
 
-from ..helpers import cfg, embed, send_log
+from ..helpers import admin_only, cfg, embed, err, info, ok, send_log
 from ..utils import parse_colour, parse_duration
 
 HELP_CATEGORIES = {
@@ -45,7 +45,7 @@ HELP_STOP = {"how", "do", "i", "to", "a", "an", "the", "someone", "me",
              "can", "you", "my", "is", "of", "on"}
 
 
-def help_pages():
+def help_pages(prefix="$"):
     from ..dashboard import HELP_COMMANDS
     pages = [("🏠", "Home", [
         ("help [command|words]", "this menu · search, e.g. help mute someone"),
@@ -59,8 +59,8 @@ def help_pages():
     return pages
 
 
-def _help_line(usage, desc):
-    return f"▸ `${usage}` ⟶ {desc}"
+def _help_line(usage, desc, prefix="$"):
+    return f"▸ `{prefix}{usage}` ⟶ {desc}"
 
 
 def _hbar(n, total, width=14):
@@ -68,32 +68,32 @@ def _hbar(n, total, width=14):
     return "▰" * k + "▱" * (width - k)
 
 
-def help_embed(bot, idx):
-    pages = help_pages()
+def help_embed(bot, idx, prefix="$"):
+    pages = help_pages(prefix)
     emoji, title, rows = pages[idx]
     total = sum(len(r) for _, _, r in pages)
     color = discord.Color(HELP_COLORS[idx % len(HELP_COLORS)])
     if idx == 0:
         e = discord.Embed(
             title="◤ LEO // HELP ◢", color=color,
-            description=f"Prefix `$` · **{len(pages) - 1}** modules · "
+            description=f"Prefix `{prefix}` · **{len(pages) - 1}** modules · "
                         f"**{total}** commands\n"
                         "Tap a module below, or press **SEARCH**.\n"
-                        "`$help mute someone` also works.")
+                        f"`{prefix}help mute someone` also works.")
         if bot.user:
             e.set_thumbnail(url=bot.user.display_avatar.url)
     else:
         e = discord.Embed(
             title=f"{emoji} MODULE {idx:02d} // {title.upper()}",
-            description="\n".join(_help_line(u, d) for u, d in rows),
+            description="\n".join(_help_line(u, d, prefix) for u, d in rows),
             color=color)
     e.set_footer(text=f"{_hbar(idx, len(pages))}  {idx:02d}/{len(pages) - 1:02d} "
                       f"· {len(rows)} COMMANDS")
     return e
 
 
-def help_search_lines(query):
-    q = query.strip().lstrip("$")
+def help_search_lines(query, prefix="$"):
+    q = query.strip().lstrip(prefix).lstrip("$")
     terms = [t for t in re.findall(r"\w+", q.lower()) if t not in HELP_STOP]
     scored = []
     for _emoji, title, rows in help_pages():
@@ -102,13 +102,13 @@ def help_search_lines(query):
             score = sum(1 for t in terms
                         if t in hay or (len(t) > 3 and t[:4] in hay))
             if score:
-                scored.append((score, _help_line(usage, desc)))
+                scored.append((score, _help_line(usage, desc, prefix)))
     scored.sort(key=lambda x: -x[0])
     return [line for _, line in scored[:8]]
 
 
-def help_search_embed(query):
-    lines = help_search_lines(query)
+def help_search_embed(query, prefix="$"):
+    lines = help_search_lines(query, prefix)
     if not lines:
         return discord.Embed(
             title=f"◈ NO SIGNAL // \u201c{query[:60]}\u201d", color=0xFFC24A,
@@ -129,16 +129,16 @@ class HelpSearchModal(discord.ui.Modal, title="⟡ SCAN THE COMMAND DATABASE"):
 
     async def on_submit(self, interaction):
         await interaction.response.edit_message(
-            embed=help_search_embed(str(self.query)), view=self.hv)
+            embed=help_search_embed(str(self.query), self.hv.prefix), view=self.hv)
 
 
 class HelpView(discord.ui.View):
     """Module buttons (4 per row) + HOME / SEARCH / CLOSE / DASHBOARD.
     One message, edited in place, so the channel never floods."""
 
-    def __init__(self, bot, author_id, dash_url=None):
+    def __init__(self, bot, author_id, dash_url=None, prefix="$"):
         super().__init__(timeout=240)
-        self.bot, self.author_id = bot, author_id
+        self.bot, self.author_id, self.prefix = bot, author_id, prefix
         self.idx, self.message = 0, None
         self.mods = {}
         for k, (emoji, title, _rows) in enumerate(help_pages()):
@@ -183,7 +183,7 @@ class HelpView(discord.ui.View):
             b.style = discord.ButtonStyle.primary if k == idx \
                 else discord.ButtonStyle.secondary
         await interaction.response.edit_message(
-            embed=help_embed(self.bot, idx), view=self)
+            embed=help_embed(self.bot, idx, self.prefix), view=self)
 
     async def _home(self, interaction):
         await self._go(interaction, 0)
@@ -221,113 +221,137 @@ class Moderation(commands.Cog):
         config = cfg(self.bot, ctx.guild.id)["moderation"]
         await send_log(self.bot, ctx.guild, config["log_channel"], title, description)
 
-    @commands.command(name="help")
+    @commands.command(name="help", aliases=["h"])
     async def help_cmd(self, ctx, *, query: str = None):
         """$help [words] — futuristic help menu, or search commands."""
+        prefix = cfg(self.bot, ctx.guild.id).get("prefix") or "$" \
+            if ctx.guild else "$"
         if query:
-            return await ctx.send(embed=help_search_embed(query))
+            return await ctx.send(embed=help_search_embed(query, prefix))
         dashboard = os.environ.get("DASHBOARD_URL", "").rstrip("/")
         dash_url = f"{dashboard}/help" if dashboard else None
-        view = HelpView(self.bot, ctx.author.id, dash_url)
-        view.message = await ctx.send(embed=help_embed(self.bot, 0), view=view)
+        view = HelpView(self.bot, ctx.author.id, dash_url, prefix)
+        view.message = await ctx.send(embed=help_embed(self.bot, 0, prefix), view=view)
 
-    @commands.command(name="dashboard")
+    @commands.command(name="dashboard", aliases=["dash"])
     async def dashboard_cmd(self, ctx):
         """$dashboard — web dashboard + help centre link."""
         dashboard = os.environ.get("DASHBOARD_URL", "").rstrip("/")
         if not dashboard:
-            return await ctx.send("Dashboard URL is not configured.")
+            return await ctx.send(embed=err("DASHBOARD", "Dashboard URL is not configured."))
         await ctx.send(embed=embed(
             "🛰 Leo Dashboard",
             f"**Dashboard:** {dashboard}\n**Help Centre:** {dashboard}/help"))
 
-    @commands.command(name="ping")
+    @commands.command(name="ping", aliases=["latency"])
     async def ping_cmd(self, ctx):
-        await ctx.send(f"🏓 Pong! {round(self.bot.latency * 1000)}ms")
+        await ctx.send(embed=info("PONG", f"Latency **{round(self.bot.latency * 1000)}ms**"))
 
-    @commands.command(name="ban")
+    @commands.command(name="prefix")
+    @admin_only()
+    async def prefix_cmd(self, ctx, new: str = None):
+        """$prefix [new|reset] — show or change Leo's prefix here."""
+        config = cfg(self.bot, ctx.guild.id)
+        current = config.get("prefix") or "$"
+        if new is None:
+            return await ctx.send(embed=info(
+                "PREFIX", f"Current prefix: `{current}`\n"
+                f"Change: `{current}prefix !` · reset: `{current}prefix reset`"))
+        if new.lower() == "reset":
+            config["prefix"] = "$"
+            await self.bot.store.save(ctx.guild.id)
+            return await ctx.send(embed=ok("PREFIX RESET", "Prefix is now `$`"))
+        if len(new) > 3 or any(c in new for c in " @#"):
+            return await ctx.send(embed=err(
+                "PREFIX", "Prefix must be 1-3 characters, no spaces/@/#."))
+        config["prefix"] = new
+        await self.bot.store.save(ctx.guild.id)
+        await ctx.send(embed=ok(
+            "PREFIX UPDATED", f"Prefix is now `{new}` — try `{new}help`"))
+
+    @commands.command(name="ban", aliases=["b"])
     @commands.has_permissions(ban_members=True)
     async def ban_cmd(self, ctx, member: discord.Member, *, reason="No reason given"):
         await member.ban(reason=f"{ctx.author}: {reason}")
-        await ctx.send(f"🔨 Banned {member.mention} — {reason}")
+        await ctx.send(embed=ok("BANNED", f"{member.mention} ⟶ {reason}"))
         await self._log(ctx, "Ban", f"{member.mention} by {ctx.author.mention}: {reason}")
 
-    @commands.command(name="kick")
+    @commands.command(name="kick", aliases=["k"])
     @commands.has_permissions(kick_members=True)
     async def kick_cmd(self, ctx, member: discord.Member, *, reason="No reason given"):
         await member.kick(reason=f"{ctx.author}: {reason}")
-        await ctx.send(f"👢 Kicked {member.mention} — {reason}")
+        await ctx.send(embed=ok("KICKED", f"{member.mention} ⟶ {reason}"))
         await self._log(ctx, "Kick", f"{member.mention} by {ctx.author.mention}: {reason}")
 
-    @commands.command(name="timeout", aliases=["mute"])
+    @commands.command(name="timeout", aliases=["mute", "to", "m"])
     @commands.has_permissions(moderate_members=True)
     async def timeout_cmd(self, ctx, member: discord.Member, duration: str,
                           *, reason="No reason given"):
         seconds = parse_duration(duration)
         if not seconds or seconds > 28 * 86400:
-            return await ctx.send("Usage: `$timeout @user 10m/2h/7d [reason]` (max 28d)")
+            return await ctx.send(embed=err("USAGE", "`$to @user 5min/2h/7d [reason]` · max 28d"))
         await member.timeout(timedelta(seconds=seconds), reason=reason)
-        await ctx.send(f"🔇 Timed out {member.mention} for {duration} — {reason}")
+        await ctx.send(embed=ok("MUTED", f"{member.mention} ⟶ **{duration}** · {reason}"))
         await self._log(ctx, "Timeout", f"{member.mention} {duration} by {ctx.author.mention}: {reason}")
 
-    @commands.command(name="untimeout", aliases=["unmute"])
+    @commands.command(name="untimeout", aliases=["unmute", "uto", "um"])
     @commands.has_permissions(moderate_members=True)
     async def untimeout_cmd(self, ctx, member: discord.Member):
         await member.timeout(None)
-        await ctx.send(f"🔊 Timeout removed for {member.mention}")
+        await ctx.send(embed=ok("UNMUTED", f"{member.mention} can speak again."))
 
-    @commands.command(name="warn")
+    @commands.command(name="warn", aliases=["w"])
     @commands.has_permissions(moderate_members=True)
     async def warn_cmd(self, ctx, member: discord.Member, *, reason="No reason given"):
         config = cfg(self.bot, ctx.guild.id)["moderation"]
         warns = config["warns"].setdefault(str(member.id), [])
         warns.append({"by": ctx.author.id, "reason": reason})
         await self.bot.store.save(ctx.guild.id)
-        await ctx.send(f"⚠️ Warned {member.mention} (#{len(warns)}) — {reason}")
+        await ctx.send(embed=ok("WARNED", f"{member.mention} · warning **#{len(warns)}** ⟶ {reason}"))
         await self._log(ctx, "Warn", f"{member.mention} by {ctx.author.mention}: {reason}")
 
-    @commands.command(name="warnings")
+    @commands.command(name="warnings", aliases=["warns"])
     @commands.has_permissions(moderate_members=True)
     async def warnings_cmd(self, ctx, member: discord.Member):
         config = cfg(self.bot, ctx.guild.id)["moderation"]
         warns = config["warns"].get(str(member.id), [])
         if not warns:
-            return await ctx.send(f"{member.mention} has no warnings.")
+            return await ctx.send(embed=info("WARNINGS", f"{member.mention} has no warnings."))
         lines = [f"{i + 1}. {w['reason']} — by <@{w['by']}>" for i, w in enumerate(warns)]
         await ctx.send(embed=embed(f"Warnings · {member.display_name}", "\n".join(lines)))
 
-    @commands.command(name="purge", aliases=["clear"])
+    @commands.command(name="purge", aliases=["clear", "p"])
     @commands.has_permissions(manage_messages=True)
     async def purge_cmd(self, ctx, amount: int):
         amount = max(1, min(amount, 500))
         deleted = await ctx.channel.purge(limit=amount + 1)
-        await ctx.send(f"🧹 Deleted {len(deleted) - 1} messages.", delete_after=5)
+        await ctx.send(embed=ok("PURGED", f"Deleted **{len(deleted) - 1}** messages."), delete_after=5)
 
-    @commands.command(name="slowmode")
+    @commands.command(name="slowmode", aliases=["sm"])
     @commands.has_permissions(manage_channels=True)
     async def slowmode_cmd(self, ctx, seconds: int):
         await ctx.channel.edit(slowmode_delay=max(0, min(seconds, 21600)))
-        await ctx.send(f"🐌 Slowmode set to {seconds}s.")
+        await ctx.send(embed=ok("SLOWMODE", f"Set to **{seconds}s**."))
 
-    @commands.command(name="lock")
+    @commands.command(name="lock", aliases=["l"])
     @commands.has_permissions(manage_channels=True)
     async def lock_cmd(self, ctx, channel: discord.TextChannel = None):
         channel = channel or ctx.channel
         await channel.set_permissions(ctx.guild.default_role, send_messages=False)
-        await ctx.send(f"🔒 {channel.mention} locked.")
+        await ctx.send(embed=ok("LOCKED", f"{channel.mention} is locked."))
 
-    @commands.command(name="unlock")
+    @commands.command(name="unlock", aliases=["ul"])
     @commands.has_permissions(manage_channels=True)
     async def unlock_cmd(self, ctx, channel: discord.TextChannel = None):
         channel = channel or ctx.channel
         await channel.set_permissions(ctx.guild.default_role, send_messages=None)
-        await ctx.send(f"🔓 {channel.mention} unlocked.")
+        await ctx.send(embed=ok("UNLOCKED", f"{channel.mention} is unlocked."))
 
-    @commands.command(name="nick")
+    @commands.command(name="nick", aliases=["n"])
     @commands.has_permissions(manage_nicknames=True)
     async def nick_cmd(self, ctx, member: discord.Member, *, name: str = None):
         await member.edit(nick=name)
-        await ctx.send(f"✏️ Nickname updated for {member.mention}.")
+        await ctx.send(embed=ok("NICKNAME", f"Updated for {member.mention}."))
 
     @commands.command(name="role")
     async def role_cmd(self, ctx, action: str, member: discord.Member, role: discord.Role):
@@ -338,17 +362,17 @@ class Moderation(commands.Cog):
         elif action == "remove":
             await delegation._assign(ctx, member, role, add=False)
         else:
-            await ctx.send("Usage: `$role add/remove @user @role`")
+            await ctx.send(embed=err("USAGE", "`$role add/remove @user @role`"))
 
-    @commands.command(name="rolecreate")
+    @commands.command(name="rolecreate", aliases=["rc"])
     @commands.has_permissions(manage_roles=True)
     async def rolecreate_cmd(self, ctx, name: str, colour: str = None):
         parsed = parse_colour(colour) if colour else None
         role = await ctx.guild.create_role(
             name=name, colour=discord.Colour(parsed) if parsed else discord.Colour.default())
-        await ctx.send(f"🎭 Created role {role.mention}.")
+        await ctx.send(embed=ok("ROLE CREATED", f"{role.mention}"))
 
-    @commands.command(name="userinfo")
+    @commands.command(name="userinfo", aliases=["ui"])
     async def userinfo_cmd(self, ctx, member: discord.Member = None):
         member = member or ctx.author
         e = embed(f"👤 {member.display_name}")
@@ -361,7 +385,7 @@ class Moderation(commands.Cog):
                     inline=False)
         await ctx.send(embed=e)
 
-    @commands.command(name="serverinfo")
+    @commands.command(name="serverinfo", aliases=["si"])
     async def serverinfo_cmd(self, ctx):
         guild = ctx.guild
         e = embed(f"🏰 {guild.name}")
@@ -374,7 +398,7 @@ class Moderation(commands.Cog):
         e.add_field(name="Created", value=f"<t:{int(guild.created_at.timestamp())}:R>")
         await ctx.send(embed=e)
 
-    @commands.command(name="avatar")
+    @commands.command(name="avatar", aliases=["av"])
     async def avatar_cmd(self, ctx, member: discord.Member = None):
         member = member or ctx.author
         e = embed(f"🖼 {member.display_name}")

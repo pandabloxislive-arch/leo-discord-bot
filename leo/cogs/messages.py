@@ -89,7 +89,7 @@ class Messages(commands.Cog):
             f"{message.author.mention} in {message.channel.mention}\n"
             f"{(message.content or '(no text / embed)')[:800]}")
 
-    @commands.command(name="messages")
+    @commands.command(name="messages", aliases=["msgs"])
     async def messages_cmd(self, ctx, member: discord.Member = None):
         """$messages [@user] — total, today, this week."""
         member = member or ctx.author

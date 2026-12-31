@@ -47,7 +47,7 @@ class Delegation(commands.Cog):
     def _owner_only(self, ctx):
         return ctx.author.id == self.bot.owner_id
 
-    @commands.command(name="delegate")
+    @commands.command(name="delegate", aliases=["del"])
     async def delegate_cmd(self, ctx, user: discord.User):
         """$delegate @user — bot owner only."""
         if not self._owner_only(ctx):
