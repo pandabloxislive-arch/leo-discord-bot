@@ -145,7 +145,7 @@ HELP_COMMANDS = {
     "🎭 Roles": [
         ("$role add/remove @user @role", "Assign or remove a role"),
         ("$give/$take @user @role", "Quick role assign/remove"),
-        ("$rolemove @role <position>", "Move a role in the hierarchy"),
+        ("$rolemove @role below @role", "Move a role in the hierarchy"),
         ("$rolecreate <name> [#colour]", "Create a role"),
         ("$rolestyle list/create <palette>", "Styled role sets"),
         ("$gradient <name> <ramp>", "Gradient-look role set"),
