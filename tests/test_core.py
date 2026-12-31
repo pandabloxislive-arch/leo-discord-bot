@@ -330,5 +330,35 @@ class HelpMenuTests(unittest.TestCase):
             self.assertIn(expected, labels)
 
 
+class ShortCommandTests(unittest.TestCase):
+    def test_duration_words(self):
+        from leo.utils import parse_duration
+        self.assertEqual(parse_duration("5min"), 300)
+        self.assertEqual(parse_duration("5m"), 300)
+        self.assertEqual(parse_duration("2hours"), 7200)
+        self.assertEqual(parse_duration("3d"), 259200)
+        self.assertEqual(parse_duration("30s"), 30)
+
+    def test_aliases_and_futuristic_embed(self):
+        import asyncio
+        from leo.bot import Leo
+        from leo.helpers import ok
+        async def load():
+            bot = Leo()
+            await bot.setup_hook()
+            names = {c.name: c for c in bot.commands}
+            for alias, target in (("to", "timeout"), ("b", "ban"),
+                                  ("p", "purge"), ("k", "kick"),
+                                  ("m", "timeout")):
+                self.assertIs(bot.get_command(alias), names[target], alias)
+            self.assertIn("prefix", names)
+            self.assertIn("timeout", names)  # big commands intact
+            await bot.close()
+        asyncio.run(load())
+        e = ok("MUTED", "x")
+        self.assertIn("◤", e.title)
+        self.assertEqual(e.footer.text, "LEO // SYSTEM ONLINE")
+
+
 if __name__ == "__main__":
     unittest.main()
