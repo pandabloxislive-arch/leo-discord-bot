@@ -360,5 +360,18 @@ class ShortCommandTests(unittest.TestCase):
         self.assertEqual(e.footer.text, "LEO // SYSTEM ONLINE")
 
 
+class AdminMuteTests(unittest.TestCase):
+    def test_admin_roles_only(self):
+        from types import SimpleNamespace as NS
+        from leo.cogs.moderation import admin_roles
+        everyone = NS(permissions=NS(administrator=False), managed=False)
+        admin = NS(permissions=NS(administrator=True), managed=False)
+        managed_admin = NS(permissions=NS(administrator=True), managed=True)
+        mod = NS(permissions=NS(administrator=False), managed=False)
+        member = NS(roles=[everyone, mod, admin, managed_admin],
+                    guild=NS(default_role=everyone))
+        self.assertEqual(admin_roles(member), [admin])
+
+
 if __name__ == "__main__":
     unittest.main()
