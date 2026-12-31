@@ -156,16 +156,13 @@ class AntiRaid(commands.Cog):
         config = cfg(self.bot, guild.id)["antiraid"]
         if not config["enabled"]:
             return
-        if is_exempt(self.bot, guild, message.author.id):
-            return
-        if message.author.guild_permissions.manage_messages:
-            return
         content = message.content or ""
         key = (guild.id, message.author.id)
         now = time.time()
         if config.get("ownerping", True):
             protected = {guild.owner_id, self.bot.owner_id} - {None}
             if (message.author.id not in protected
+                    and not message.author.guild_permissions.administrator
                     and pings_protected(content, protected)):
                 self.bot_deleted.add(message.id)
                 try:
@@ -201,6 +198,10 @@ class AntiRaid(commands.Cog):
                         f"{message.channel.mention} · strike "
                         f"{strikes}/{limit}\n>>> {content[:300]}")
                 return
+        if is_exempt(self.bot, guild, message.author.id):
+            return
+        if message.author.guild_permissions.manage_messages:
+            return
         safe = self._is_safe_channel(config, message.channel)
         history = self.recent[key]
         if not safe:
@@ -265,7 +266,7 @@ class AntiRaid(commands.Cog):
             f"Normal members pinging the server/bot owner: message deleted "
             f"+ strike. {config.get('ownerping_strikes', 3)} strikes in "
             f"10 minutes = {config['mute_minutes']}m timeout.\n"
-            f"Staff (Manage Messages), whitelist and delegates are exempt."))
+            f"Only members with Administrator permission are exempt."))
 
     @commands.command(name="lockdown")
     @admin_only()
