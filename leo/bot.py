@@ -10,7 +10,7 @@ from .storage import ConfigStore
 from .tickets_views import register_persistent_views
 
 COGS = ["antinuke", "antiraid", "tickets", "moderation",
-        "designer", "roles", "invites", "messages", "delegation", "embeds"]
+        "designer", "roles", "invites", "messages", "delegation", "embeds", "backup"]
 
 
 class Leo(commands.Bot):

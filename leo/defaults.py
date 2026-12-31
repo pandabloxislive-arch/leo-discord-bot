@@ -20,9 +20,17 @@ DEFAULT_CONFIG = {
         "join_rate_limit": 10,        # joins per window
         "join_window_seconds": 30,
         "min_account_age_days": 0,    # 0 = off
-        "mention_limit": 5,
-        "spam_messages": 6,           # messages per spam window
+        "mention_limit": 5,           # mentions in ONE message
+        "mention_burst_limit": 8,     # mentions across messages in window
+        "mention_burst_window": 10,
+        "spam_messages": 6,           # messages per spam window (flooding)
         "spam_window_seconds": 5,
+        "duplicate_limit": 3,         # identical messages in window
+        "duplicate_window": 10,
+        "invite_limit": 2,            # invite messages before mute
+        "invite_window": 60,
+        "mute_minutes": 10,           # timeout length for spam punishment
+        "safe_channels": [],          # spam safe-haven channel/category ids
         "block_invite_links": True,
         "block_links": False,
         "lockdown": False,
@@ -56,6 +64,11 @@ DEFAULT_CONFIG = {
         "log_channel": None,
         "users": {},      # user_id -> {"total": int, "days": {"YYYY-MM-DD": int}}
         "channels": {},   # channel_id -> int
+    },
+    "backup": {
+        "enabled": True,              # auto daily snapshot
+        "snapshots": [],              # [{id, created_by, created_at, roles, channels}]
+        "next_id": 1,
     },
     "disabled_commands": [],
     # Global delegation records (stored under guild id 0):

@@ -125,6 +125,7 @@ HELP_COMMANDS = {
         ("$whitelist add/remove @user", "Exempt a trusted user from anti-nuke"),
         ("$antiraid on/off", "Enable or disable anti-raid protection"),
         ("$lockdown on/off", "Lock or unlock the server during a raid"),
+        ("$safechannel add/remove/list", "Spam safe-haven channels"),
     ],
     "🔨 Moderation": [
         ("$ban @user [reason]", "Ban a member"),
@@ -174,6 +175,15 @@ HELP_COMMANDS = {
         ("$messages [@user]", "Message count"),
         ("$msgtop", "Message leaderboard"),
         ("$channelstats", "Per-channel activity"),
+        ("$snipe [n]", "Show recently deleted messages (2h)"),
+        ("$editsnipe [n]", "Show recently edited messages (2h)"),
+        ("$clearsnipe", "Clear this channel's snipe cache"),
+    ],
+    "💾 Backup": [
+        ("$backup create", "Snapshot roles + channels to the data server"),
+        ("$backup list", "List saved snapshots (auto daily, keeps 5)"),
+        ("$backup preview [id]", "Preview a snapshot before restoring"),
+        ("$backup restore [id]", "Recreate missing roles/channels only"),
     ],
     "👑 Delegation": [
         ("$delegate @user", "Bot owner only: grant delegation"),
