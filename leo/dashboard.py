@@ -126,6 +126,7 @@ HELP_COMMANDS = {
         ("$antiraid on/off", "Enable or disable anti-raid protection"),
         ("$lockdown on/off", "Lock or unlock the server during a raid"),
         ("$safechannel add/remove/list", "Spam safe-haven channels"),
+        ("$ownerping on/off", "Block normal members pinging the owner"),
     ],
     "🔨 Moderation": [
         ("$ban @user [reason]", "Ban a member"),
