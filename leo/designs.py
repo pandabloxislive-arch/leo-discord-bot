@@ -250,9 +250,14 @@ def generate_design(theme, vibe):
             {"name": deco("music"), "type": "voice"},
             {"name": deco("events"), "type": "voice"}]},
         {"name": deco("staff"), "private": True, "channels": [
+            {"name": deco("staff-announcements"), "type": "text"},
             {"name": deco("staff-chat"), "type": "text"},
+            {"name": deco("ticket-logs"), "type": "text"},
             {"name": deco("mod-logs"), "type": "text"},
-            {"name": deco("threat-feed"), "type": "text"}]},
+            {"name": deco("threat-feed"), "type": "text"},
+            {"name": deco("reports"), "type": "text"},
+            {"name": deco("applications"), "type": "text"},
+            {"name": deco("staff-voice"), "type": "voice"}]},
     ]
     return {"id": f"{theme}-{vibe}", "theme": theme, "vibe": vibe,
             "emoji": emoji, "roles": roles, "categories": categories}

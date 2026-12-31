@@ -596,7 +596,7 @@ style="width:auto;padding:8px 12px">{options}</select></form>
                     f'<div style="font-size:26px">{emoji}</div>'
                     f'<b>{esc(did)}</b>{tag}<div style="margin-top:8px">{dots}</div>'
                     f'<div class="sub" style="margin:6px 0 0;font-size:12px">'
-                    f'9 roles · 19 channels · staff area</div></a>')
+                    f'9 roles · 24 channels · staff area</div></a>')
             if shown >= 60:
                 break
         roles_text, channels_text = design_to_text(design)
@@ -628,11 +628,21 @@ every design = role hierarchy + channels + private staff area · {esc(guild.name
 <textarea name="channels" rows="16">{esc(channels_text)}</textarea>
 <button>💾 Save my edited design</button></form>
 <form method="post" action="/designs/apply?guild={guild.id}&id={esc(design['id'])}">
+<label>Channels to SAVE (everything else old gets deleted on replace)</label>
+<div style="max-height:180px;overflow:auto;border:1px solid var(--line);
+border-radius:12px;padding:10px">{
+''.join(f'<label style="display:block;margin:4px 0"><input type="checkbox" '
+        f'name="keep" value="{c.id}" style="width:auto"> #{esc(c.name)}</label>'
+        for c in guild.text_channels if not c.name.startswith("leo-data-"))
+}</div>
+<label><input type="checkbox" name="replace" value="1" checked style="width:auto">
+ Replace mode — delete old channels not selected above</label>
 <button>🏗 Apply this design to {esc(guild.name)}</button></form>
 <form method="post" action="/designs/reset?guild={guild.id}&id={esc(design['id'])}">
 <button>↩ Reset to original</button></form>
 <p class="sub" style="margin-top:10px;font-size:13px">Applying creates missing roles
-(in hierarchy order) and channels; existing names are skipped, nothing is deleted.
+(in hierarchy order) and channels. In replace mode, old channels/categories not in
+the design and not ticked to save are deleted (leo-data storage is never touched).
 Leo's role should sit above the design roles for correct hierarchy.</p>
 </div></div></div>"""
         return self.page("Designs", "/designs", guild, guilds, body)
@@ -665,8 +675,13 @@ Leo's role should sit above the design roles for correct hierarchy.</p>
             await self.bot.store.save(guild.id)
             msg = f"Reset {design_id} to original"
         elif action == "apply":
+            form = await request.post()
+            replace = form.get("replace") == "1"
+            keep_ids = [int(v) for v in form.getall("keep", [])
+                        if str(v).isdigit()]
             cog = self.bot.get_cog("Designer")
-            created, skipped = await cog.apply_design(guild, design)
+            created, skipped = await cog.apply_design(
+                guild, design, replace=replace, keep_ids=keep_ids)
             designer_cfg["selected"] = design_id
             await self.bot.store.save(guild.id)
             msg = (f"Applied {design_id}: {len(created)} created, "
