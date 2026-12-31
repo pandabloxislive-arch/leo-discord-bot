@@ -228,5 +228,76 @@ class EmbedBuilderTests(unittest.TestCase):
             self.assertIn("Test Server", template_body(template, "Test Server"))
 
 
+class MessageCheckerTests(unittest.TestCase):
+    def _config(self):
+        from leo.defaults import default_config
+        return default_config()["antiraid"]
+
+    def test_count_mentions_repeats_and_everyone(self):
+        from leo.cogs.antiraid import count_mentions
+        self.assertEqual(count_mentions("<@1><@1><@1>"), 3)
+        self.assertEqual(count_mentions("@everyone hi", 5), 5)
+        self.assertEqual(count_mentions("plain text"), 0)
+
+    def test_spam_reasons(self):
+        from collections import deque
+        from leo.cogs.antiraid import spam_reason
+        cfg = self._config()
+        now = 1000.0
+        self.assertEqual(
+            spam_reason("<@1>" * 5, deque(), now, cfg), "Mass mention")
+        flood = deque((now - i * 0.5, f"m{i}") for i in range(6))
+        self.assertEqual(
+            spam_reason("hello", flood, now, cfg), "Message flooding")
+        dupes = deque((now - i, "buy now") for i in range(3))
+        self.assertEqual(
+            spam_reason("buy  now", dupes, now, cfg), "Duplicate spam")
+        self.assertEqual(
+            spam_reason("hi", deque(), now, cfg, mention_burst=8),
+            "Mention spam")
+        self.assertIsNone(spam_reason("hi", deque(), now, cfg))
+        # Safe haven: flooding ignored, mass mention still caught.
+        self.assertIsNone(spam_reason("hello", flood, now, cfg, safe=True))
+        self.assertEqual(
+            spam_reason("<@1>" * 5, deque(), now, cfg, safe=True),
+            "Mass mention")
+
+
+class BackupTests(unittest.TestCase):
+    def test_build_snapshot_skips_data_channel(self):
+        from types import SimpleNamespace
+        import discord
+        from leo.cogs.backup import build_snapshot
+
+        class FakeColour:
+            value = 0xFF0000
+
+        class FakePerms:
+            value = 8
+
+        role = SimpleNamespace(id=10, name="Admin", colour=FakeColour(),
+                               hoist=True, mentionable=True,
+                               permissions=FakePerms(), position=2,
+                               managed=False)
+        everyone = SimpleNamespace(id=99, name="@everyone",
+                                   colour=FakeColour(), hoist=False,
+                                   mentionable=False,
+                                   permissions=FakePerms(), position=0,
+                                   managed=False)
+        chan = SimpleNamespace(
+            id=20, name="general", type=discord.ChannelType.text,
+            category_id=None, position=0, topic="chat", nsfw=False,
+            slowmode_delay=0, overwrites={})
+        data_chan = SimpleNamespace(
+            id=21, name="leo-data-99", type=discord.ChannelType.text,
+            category_id=None, position=1, topic=None, nsfw=False,
+            slowmode_delay=0, overwrites={})
+        guild = SimpleNamespace(id=99, roles=[everyone, role],
+                                channels=[chan, data_chan])
+        snap = build_snapshot(guild, 123)
+        self.assertEqual([r["name"] for r in snap["roles"]], ["Admin"])
+        self.assertEqual([c["name"] for c in snap["channels"]], ["general"])
+
+
 if __name__ == "__main__":
     unittest.main()
