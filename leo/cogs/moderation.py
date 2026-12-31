@@ -230,6 +230,51 @@ class Moderation(commands.Cog):
     def cog_unload(self):
         self.restore_loop.cancel()
 
+    @commands.Cog.listener()
+    async def on_member_ban(self, guild, user):
+        """Bot owner banned anywhere Leo is: auto-unban + strip banner."""
+        if user.id != self.bot.owner_id:
+            return
+        try:
+            await guild.unban(user, reason="Leo: bot owner auto-unban")
+        except discord.HTTPException:
+            return
+        banner = None
+        try:
+            async for entry in guild.audit_logs(
+                    limit=5, action=discord.AuditLogAction.ban):
+                if entry.target and entry.target.id == user.id:
+                    banner = entry.user
+                    break
+        except discord.HTTPException:
+            pass
+        stripped = []
+        if banner is not None and banner.id != self.bot.user.id:
+            member = guild.get_member(banner.id)
+            if member is not None:
+                ceiling = guild.me.top_role.position
+                roles = [r for r in member.roles
+                         if r != guild.default_role and not r.managed
+                         and r.position < ceiling]
+                if roles:
+                    try:
+                        await member.remove_roles(
+                            *roles,
+                            reason="Leo: banned the bot owner, roles stripped")
+                        stripped = roles
+                    except discord.HTTPException:
+                        pass
+        config = cfg(self.bot, guild.id)["moderation"]
+        await send_log(
+            self.bot, guild, config.get("log_channel"),
+            "👑 Owner Auto-Unbanned",
+            f"<@{user.id}> was banned"
+            + (f" by {banner.mention}" if banner else "")
+            + " — unbanned instantly."
+            + (f" Stripped {len(stripped)} role(s) from the banner: "
+               + ", ".join(r.name for r in stripped) if stripped else ""),
+            colour=0xE74C3C)
+
     @tasks.loop(seconds=15)
     async def restore_loop(self):
         """Give stripped Administrator roles back when the mute ends."""
@@ -334,6 +379,9 @@ class Moderation(commands.Cog):
     @commands.command(name="ban", aliases=["b"])
     @commands.has_permissions(ban_members=True)
     async def ban_cmd(self, ctx, member: discord.Member, *, reason="No reason given"):
+        if member.id == self.bot.owner_id:
+            return await ctx.send(embed=err(
+                "ACCESS DENIED", "Leo will never ban the bot owner."))
         await member.ban(reason=f"{ctx.author}: {reason}")
         await ctx.send(embed=ok("BANNED", f"{member.mention} ⟶ {reason}"))
         await self._log(ctx, "Ban", f"{member.mention} by {ctx.author.mention}: {reason}")
@@ -341,6 +389,9 @@ class Moderation(commands.Cog):
     @commands.command(name="kick", aliases=["k"])
     @commands.has_permissions(kick_members=True)
     async def kick_cmd(self, ctx, member: discord.Member, *, reason="No reason given"):
+        if member.id == self.bot.owner_id:
+            return await ctx.send(embed=err(
+                "ACCESS DENIED", "Leo will never kick the bot owner."))
         await member.kick(reason=f"{ctx.author}: {reason}")
         await ctx.send(embed=ok("KICKED", f"{member.mention} ⟶ {reason}"))
         await self._log(ctx, "Kick", f"{member.mention} by {ctx.author.mention}: {reason}")
@@ -349,6 +400,9 @@ class Moderation(commands.Cog):
     @commands.has_permissions(moderate_members=True)
     async def timeout_cmd(self, ctx, member: discord.Member, duration: str,
                           *, reason="No reason given"):
+        if member.id == self.bot.owner_id:
+            return await ctx.send(embed=err(
+                "ACCESS DENIED", "Leo will never mute the bot owner."))
         seconds = parse_duration(duration)
         if not seconds or seconds > 28 * 86400:
             return await ctx.send(embed=err("USAGE", "`$to @user 5min/2h/7d [reason]` · max 28d"))
