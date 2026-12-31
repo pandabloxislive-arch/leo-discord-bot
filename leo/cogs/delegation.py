@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 import discord
 from discord.ext import commands
 
-from ..helpers import cfg, embed, send_log
+from ..helpers import cfg, embed, err, ok, send_log
 from ..utils import can_manage_role
 
 
@@ -125,30 +125,49 @@ class Delegation(commands.Cog):
         """$take @user @role"""
         await self._assign(ctx, member, role, add=False)
 
-    @commands.command(name="rolemove")
-    async def rolemove_cmd(self, ctx, role: discord.Role, position: int):
-        """$rolemove @role <position> — reposition below Leo's ceiling."""
+    @commands.command(name="rolemove", aliases=["move"])
+    async def rolemove_cmd(self, ctx, role: discord.Role, direction: str,
+                           target: discord.Role):
+        """$rolemove @role below @role — that's it. (above works too)"""
+        direction = direction.lower()
+        if direction not in ("below", "above"):
+            return await ctx.send(embed=err(
+                "USAGE", "`$rolemove @role below @role`"))
+        if role == target:
+            return await ctx.send(embed=err(
+                "ROLEMOVE", "A role can't move relative to itself."))
         allowed, reason = check_role_authority(self.bot, ctx, role)
         if not allowed:
-            return await ctx.send(f"⛔ {reason}")
+            return await ctx.send(embed=err("ACCESS DENIED", reason))
         if reason == "below actor top role" and \
                 not ctx.author.guild_permissions.manage_roles:
-            return await ctx.send("⛔ You need the Manage Roles permission.")
+            return await ctx.send(embed=err(
+                "ACCESS DENIED", "You need the Manage Roles permission."))
         ceiling = ctx.guild.me.top_role.position
-        if position >= ceiling or position < 1:
-            return await ctx.send(
-                f"⛔ Position must be 1–{ceiling - 1} (below Leo's top role).")
+        # Desired slot: just under/over the target, never at/above Leo.
+        if direction == "below":
+            position = target.position - 1
+            if role.position < target.position:
+                position = target.position - 1
+        else:
+            position = target.position + 1
+            if role.position > target.position:
+                position = target.position
+        position = max(1, min(position, ceiling - 1))
         try:
             await role.edit(position=position,
                             reason=f"Leo: {ctx.author} ({reason})")
         except discord.HTTPException as exc:
-            return await ctx.send(f"⛔ Discord refused: {exc}")
-        await ctx.send(f"↕️ Moved {role.mention} to position {position}.")
+            return await ctx.send(embed=err("DISCORD REFUSED", str(exc)))
+        await ctx.send(embed=ok(
+            "ROLE MOVED",
+            f"{role.mention} is now **{direction}** {target.mention} "
+            f"(position {role.position})."))
         if reason in ("bot owner", "delegate"):
             await log_bypass(
                 self.bot, ctx.guild, ctx.author,
                 f"role move via {reason} authority",
-                f"Role: {role.mention} → position {position}")
+                f"Role: {role.mention} {direction} {target.mention}")
 
 
 async def setup(bot):

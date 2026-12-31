@@ -21,7 +21,7 @@ HELP_CATEGORIES = {
                       "$purge <amount>", "$slowmode <seconds>",
                       "$lock / $unlock", "$nick @user <name>"],
     "🎭 Roles": ["$role add/remove @user @role", "$give/$take @user @role",
-                 "$rolemove @role <position>", "$rolecreate <name> [#colour]",
+                 "$rolemove @role below @role", "$rolecreate <name> [#colour]",
                  "$rolestyle list/create <palette>", "$gradient <name> <ramp>",
                  "$rolecolour @role #hex", "$bulkstyle <palette>"],
     "🎨 Designer": ["$design list", "$design apply <style>",
