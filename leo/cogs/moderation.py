@@ -1,10 +1,12 @@
 """Moderation and utility commands, $ prefix, categorised help."""
+import asyncio
 import os
 import re
+import time
 from datetime import timedelta
 
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from ..helpers import admin_only, cfg, embed, err, info, ok, send_log
 from ..utils import parse_colour, parse_duration
@@ -213,9 +215,48 @@ class HelpView(discord.ui.View):
                 pass
 
 
+def admin_roles(member):
+    """Roles granting Administrator (the ones Discord timeout can't touch)."""
+    return [r for r in member.roles
+            if r.permissions.administrator and not r.managed
+            and r != member.guild.default_role]
+
+
 class Moderation(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        self.restore_loop.start()
+
+    def cog_unload(self):
+        self.restore_loop.cancel()
+
+    @tasks.loop(seconds=30)
+    async def restore_loop(self):
+        """Give stripped Administrator roles back when the mute ends."""
+        for guild in list(self.bot.guilds):
+            config = cfg(self.bot, guild.id)["moderation"]
+            pending = config.get("pending_role_restores") or []
+            due = [x for x in pending if x["restore_at"] <= time.time()]
+            if not due:
+                continue
+            for item in due:
+                member = guild.get_member(item["user_id"])
+                if member is not None:
+                    roles = [guild.get_role(rid) for rid in item["role_ids"]]
+                    roles = [r for r in roles if r is not None]
+                    if roles:
+                        try:
+                            await member.add_roles(
+                                *roles, reason="Leo: mute over, admin restored")
+                        except discord.HTTPException:
+                            pass
+                pending.remove(item)
+            config["pending_role_restores"] = pending
+            await self.bot.store.save(guild.id)
+
+    @restore_loop.before_loop
+    async def _before_restore(self):
+        await self.bot.wait_until_ready()
 
     async def _log(self, ctx, title, description):
         config = cfg(self.bot, ctx.guild.id)["moderation"]
@@ -290,15 +331,61 @@ class Moderation(commands.Cog):
         seconds = parse_duration(duration)
         if not seconds or seconds > 28 * 86400:
             return await ctx.send(embed=err("USAGE", "`$to @user 5min/2h/7d [reason]` · max 28d"))
+        stripped = []
+        if member.guild_permissions.administrator:
+            # Discord can't timeout an Administrator: a higher-role mod
+            # strips the admin roles, mutes, Leo restores them after.
+            higher = (ctx.author.id in (ctx.guild.owner_id, self.bot.owner_id)
+                      or ctx.author.top_role > member.top_role)
+            if not higher:
+                return await ctx.send(embed=err(
+                    "ACCESS DENIED",
+                    f"{member.mention} has Administrator and your role "
+                    f"isn't higher than theirs."))
+            if ctx.guild.me.top_role <= member.top_role:
+                return await ctx.send(embed=err(
+                    "ROLE TOO LOW",
+                    f"Drag Leo's role above {member.mention}'s top role "
+                    f"so I can strip and restore their admin roles."))
+            stripped = admin_roles(member)
+            if stripped:
+                await member.remove_roles(
+                    *stripped, reason=f"Leo: admin stripped for mute by {ctx.author}")
         await member.timeout(timedelta(seconds=seconds), reason=reason)
-        await ctx.send(embed=ok("MUTED", f"{member.mention} ⟶ **{duration}** · {reason}"))
-        await self._log(ctx, "Timeout", f"{member.mention} {duration} by {ctx.author.mention}: {reason}")
+        note = ""
+        if stripped:
+            config = cfg(self.bot, ctx.guild.id)["moderation"]
+            pending = config.setdefault("pending_role_restores", [])
+            pending[:] = [x for x in pending if x["user_id"] != member.id]
+            pending.append({"user_id": member.id,
+                            "role_ids": [r.id for r in stripped],
+                            "restore_at": time.time() + seconds})
+            await self.bot.store.save(ctx.guild.id)
+            note = (f"\nAdmin role(s) stripped: "
+                    f"{', '.join(r.mention for r in stripped)} — "
+                    f"auto-restored when the mute ends.")
+        await ctx.send(embed=ok("MUTED", f"{member.mention} ⟶ **{duration}** · {reason}{note}"))
+        await self._log(ctx, "Timeout", f"{member.mention} {duration} by {ctx.author.mention}: {reason}{note}")
 
     @commands.command(name="untimeout", aliases=["unmute", "uto", "um"])
     @commands.has_permissions(moderate_members=True)
     async def untimeout_cmd(self, ctx, member: discord.Member):
         await member.timeout(None)
-        await ctx.send(embed=ok("UNMUTED", f"{member.mention} can speak again."))
+        config = cfg(self.bot, ctx.guild.id)["moderation"]
+        pending = config.get("pending_role_restores") or []
+        mine = [x for x in pending if x["user_id"] == member.id]
+        note = ""
+        if mine:
+            roles = [ctx.guild.get_role(rid) for x in mine
+                     for rid in x["role_ids"]]
+            roles = [r for r in roles if r is not None]
+            if roles:
+                await member.add_roles(*roles, reason="Leo: unmuted early, admin restored")
+                note = f" Admin role(s) restored: {', '.join(r.mention for r in roles)}."
+            config["pending_role_restores"] = [
+                x for x in pending if x["user_id"] != member.id]
+            await self.bot.store.save(ctx.guild.id)
+        await ctx.send(embed=ok("UNMUTED", f"{member.mention} can speak again.{note}"))
 
     @commands.command(name="warn", aliases=["w"])
     @commands.has_permissions(moderate_members=True)
