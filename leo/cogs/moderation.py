@@ -10,7 +10,8 @@ from ..utils import parse_colour, parse_duration
 
 HELP_CATEGORIES = {
     "🛡 Security": ["$antinuke on/off", "$whitelist add/remove @user",
-                    "$antiraid on/off", "$lockdown on/off"],
+                    "$antiraid on/off", "$lockdown on/off",
+                    "$safechannel add/remove/list"],
     "🔨 Moderation": ["$ban @user [reason]", "$kick @user [reason]",
                       "$timeout @user 10m [reason]", "$untimeout @user",
                       "$warn @user [reason]", "$warnings @user",
@@ -26,7 +27,10 @@ HELP_CATEGORIES = {
                   "$embed custom [#channel] [#hex] Title | body | footer"],
     "🎫 Tickets": ["$ticketpanel", "$ticketsetup @role #category #log"],
     "📨 Invites": ["$invites [@user]", "$invitetop", "$invitereset @user"],
-    "💬 Messages": ["$messages [@user]", "$msgtop", "$channelstats"],
+    "💬 Messages": ["$messages [@user]", "$msgtop", "$channelstats",
+                    "$snipe [n]", "$editsnipe [n]", "$clearsnipe"],
+    "💾 Backup": ["$backup create", "$backup list",
+                  "$backup preview [id]", "$backup restore [id]"],
     "👑 Delegation": ["$delegate @user (bot owner)", "$undelegate @user (bot owner)",
                     "$delegates"],
     "ℹ Utility": ["$ping", "$userinfo [@user]", "$serverinfo",
