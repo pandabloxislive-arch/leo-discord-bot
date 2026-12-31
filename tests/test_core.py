@@ -299,5 +299,27 @@ class BackupTests(unittest.TestCase):
         self.assertEqual([c["name"] for c in snap["channels"]], ["general"])
 
 
+class HelpMenuTests(unittest.TestCase):
+    def test_help_pages_and_search(self):
+        from types import SimpleNamespace
+        from leo.cogs.moderation import (HelpView, help_embed,
+                                         help_pages, help_search_lines)
+        pages = help_pages()
+        self.assertGreaterEqual(len(pages), 10)
+        self.assertTrue(any("timeout" in line
+                            for line in help_search_lines("mute someone")))
+        self.assertTrue(any("backup" in line
+                            for line in help_search_lines("backup server")))
+        fake_bot = SimpleNamespace(user=None)
+        home = help_embed(fake_bot, 0)
+        self.assertIn("LEO // HELP", home.title)
+        module = help_embed(fake_bot, 1)
+        self.assertIn("MODULE 01", module.title)
+        view = HelpView(fake_bot, 123, "https://example.test/help")
+        labels = [getattr(c, "label", None) for c in view.children]
+        for expected in ("HOME", "SEARCH", "CLOSE", "DASHBOARD"):
+            self.assertIn(expected, labels)
+
+
 if __name__ == "__main__":
     unittest.main()
