@@ -230,29 +230,50 @@ class Moderation(commands.Cog):
     def cog_unload(self):
         self.restore_loop.cancel()
 
-    @tasks.loop(seconds=30)
+    @tasks.loop(seconds=15)
     async def restore_loop(self):
         """Give stripped Administrator roles back when the mute ends."""
         for guild in list(self.bot.guilds):
-            config = cfg(self.bot, guild.id)["moderation"]
-            pending = config.get("pending_role_restores") or []
-            due = [x for x in pending if x["restore_at"] <= time.time()]
-            if not due:
-                continue
-            for item in due:
-                member = guild.get_member(item["user_id"])
-                if member is not None:
-                    roles = [guild.get_role(rid) for rid in item["role_ids"]]
-                    roles = [r for r in roles if r is not None]
-                    if roles:
+            try:
+                config = cfg(self.bot, guild.id)["moderation"]
+                pending = config.get("pending_role_restores") or []
+                due = [x for x in pending if x["restore_at"] <= time.time()]
+                if not due:
+                    continue
+                changed = False
+                for item in due:
+                    member = guild.get_member(item["user_id"])
+                    if member is None:
                         try:
-                            await member.add_roles(
-                                *roles, reason="Leo: mute over, admin restored")
+                            member = await guild.fetch_member(item["user_id"])
                         except discord.HTTPException:
-                            pass
-                pending.remove(item)
-            config["pending_role_restores"] = pending
-            await self.bot.store.save(guild.id)
+                            member = None
+                    if member is None:
+                        continue  # keep pending, retry next loop
+                    roles = [guild.get_role(rid) for rid in item["role_ids"]]
+                    roles = [r for r in roles if r is not None
+                             and r not in member.roles]
+                    try:
+                        if roles:
+                            await member.add_roles(
+                                *roles,
+                                reason="Leo: mute over, admin restored")
+                    except discord.HTTPException as exc:
+                        print(f"role restore failed {guild.id} "
+                              f"{item['user_id']}: {exc}")
+                        continue  # keep pending, retry next loop
+                    pending.remove(item)
+                    changed = True
+                    await send_log(
+                        self.bot, guild, config.get("log_channel"),
+                        "♻️ Admin Role Restored",
+                        f"{member.mention} ⟶ "
+                        f"{', '.join(r.mention for r in roles) or 'already back'}")
+                if changed:
+                    config["pending_role_restores"] = pending
+                    await self.bot.store.save(guild.id)
+            except Exception as exc:  # never let the loop die
+                print(f"restore_loop error: {exc!r}")
 
     @restore_loop.before_loop
     async def _before_restore(self):
