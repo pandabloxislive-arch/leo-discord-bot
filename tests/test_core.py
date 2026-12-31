@@ -198,5 +198,29 @@ class DashboardRenderTests(unittest.TestCase):
         asyncio.run(run())
 
 
+class EmbedBuilderTests(unittest.TestCase):
+    def test_container_structure(self):
+        from leo.cogs.embeds import build_container
+        view = build_container("📖 RULEBOOK", "♡ • **BE KIND**\n╰ text",
+                               0xF7A8C4, banner="https://x.test/b.png",
+                               footer="🧸 Server 💌")
+        payload = str(view.to_components())
+        self.assertIn("RULEBOOK", payload)
+        self.assertIn("BE KIND", payload)
+
+    def test_parse_custom(self):
+        from leo.cogs.embeds import parse_custom
+        title, body, footer = parse_custom("My Title | line1\\nline2 | foot")
+        self.assertEqual(title, "My Title")
+        self.assertEqual(body, "line1\nline2")
+        self.assertEqual(footer, "foot")
+
+    def test_templates_have_sections(self):
+        from leo.cogs.embeds import TEMPLATES, template_body
+        for name, template in TEMPLATES.items():
+            self.assertTrue(template["sections"], name)
+            self.assertIn("Test Server", template_body(template, "Test Server"))
+
+
 if __name__ == "__main__":
     unittest.main()
