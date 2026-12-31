@@ -173,19 +173,39 @@ class AntiRaid(commands.Cog):
                 hits.append(now)
                 self._prune(hits, 600, now)
                 strikes = len(hits)
-                limit = config.get("ownerping_strikes", 3)
+                limit = 2
                 if strikes >= limit:
                     hits.clear()
-                    await self._punish(
-                        message.author,
-                        f"Pinging the owner ({limit} strikes)",
-                        content, message.channel, config)
+                    muted = False
+                    try:
+                        await message.author.timeout(
+                            timedelta(seconds=30),
+                            reason="Leo: pinging the owner twice")
+                        muted = True
+                    except discord.HTTPException:
+                        pass
+                    try:
+                        await message.channel.send(
+                            f"{message.author.mention} 30 second timeout. "
+                            f"Don't ping the owner — make a ticket instead.",
+                            delete_after=15,
+                            allowed_mentions=discord.AllowedMentions(
+                                users=[message.author]))
+                    except discord.HTTPException:
+                        pass
+                    await send_log(
+                        self.bot, guild, config["log_channel"],
+                        "🔕 Owner Ping Timeout",
+                        f"{message.author.mention} in "
+                        f"{message.channel.mention} · 30s timeout: "
+                        f"**{muted}**\n>>> {content[:300]}",
+                        colour=0xE74C3C)
                 else:
                     try:
                         await message.channel.send(
-                            f"{message.author.mention} don't ping the owner. "
-                            f"Strike {strikes}/{limit} — use a ticket or "
-                            f"ask staff instead.",
+                            f"{message.author.mention} don't ping the owner "
+                            f"— ping staff instead. Next time: 30 second "
+                            f"timeout.",
                             delete_after=8,
                             allowed_mentions=discord.AllowedMentions(
                                 users=[message.author]))
@@ -263,9 +283,9 @@ class AntiRaid(commands.Cog):
         await ctx.send(embed=embed(
             "🔕 Owner Ping Protection",
             f"Status: **{status}**\n"
-            f"Normal members pinging the server/bot owner: message deleted "
-            f"+ strike. {config.get('ownerping_strikes', 3)} strikes in "
-            f"10 minutes = {config['mute_minutes']}m timeout.\n"
+            f"Normal members pinging the server/bot owner: 1st time "
+            f"deleted + warned to ping staff, 2nd time 30 second "
+            f"timeout + told to make a ticket.\n"
             f"Only members with Administrator permission are exempt."))
 
     @commands.command(name="lockdown")
