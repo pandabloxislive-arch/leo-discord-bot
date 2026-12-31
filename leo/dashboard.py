@@ -153,8 +153,9 @@ HELP_COMMANDS = {
         ("$bulkstyle <palette>", "Bulk recolour roles"),
     ],
     "🎨 Designer": [
-        ("$design list", "List channel layout styles"),
-        ("$design apply <style>", "Build a styled channel layout"),
+        ("$designs [theme]", "Browse 1,140 server designs"),
+        ("$design preview <id>", "Preview role hierarchy + channels"),
+        ("$design apply <id> [replace #keep]", "Apply design, delete unsaved old channels"),
         ("$restyle <style> [#channel]", "Decorate a channel name"),
         ("$template <style>", "Apply a full server template"),
     ],
