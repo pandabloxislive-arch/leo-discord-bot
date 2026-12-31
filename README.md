@@ -10,9 +10,19 @@ dashboard. Prefix: `$`.
   mass ban/kick, webhook abuse and bot adds. Per-guild thresholds,
   punishment options (strip roles / kick / ban), whitelist,
   guild-owner + bot-owner bypass, threat log channel.
-- **Anti-Raid** — join-rate raid detection with auto-lockdown, new-account
-  filter, mention spam, message flood, invite/link filter, lockdown mode
-  (`$lockdown on/off`), auto-slowmode trigger.
+- **Anti-Raid + Message Checker** (Nuke Guard style) — join-rate raid
+  detection with auto-lockdown, new-account filter, and a full message
+  checker: invite-spam strikes (delete + mute after limit), mass mentions
+  counting every repeat (`@everyone` counts fully), mention bursts across
+  messages, message flooding, duplicate spam, link filter, safe-haven
+  channels (`$safechannel`). Punishment is a timeout plus clearing the
+  offender's recent messages. Lockdown mode (`$lockdown on/off`) and
+  auto-slowmode included.
+- **Server Backup** — `$backup create/list/preview/restore` snapshots roles
+  and channels (with permission overwrites) into the data server, auto
+  daily, keeps the last 5. Restore is conservative: it only recreates
+  missing roles/categories/channels, never deletes or edits existing
+  structure.
 - **Tickets** — `$ticketpanel` with category select, private channel per
   ticket, claim button, close button saving a transcript to the log channel,
   support role + category config (`$ticketsetup`).
@@ -32,8 +42,9 @@ dashboard. Prefix: `$`.
   `$invitelog #channel`. **Requires the Manage Server permission** to read
   guild invites.
 - **Message Tracking** — per-user and per-channel counts, daily/weekly
-  activity, edit/delete logging with before/after content. `$messages`,
-  `$msgtop`, `$channelstats`. Counters batch in memory and flush
+  activity, edit/delete logging with before/after content, plus
+  `$snipe`/`$editsnipe`/`$clearsnipe` (2-hour cache, checker-deleted
+  messages excluded). `$messages`, `$msgtop`, `$channelstats`. Counters batch in memory and flush
   periodically, so the data guild is never spammed per message.
 - **Delegation & Role Authority** — only the bot owner grants/revokes
   delegates (`$delegate`, `$undelegate`, `$delegates`); delegates cannot
