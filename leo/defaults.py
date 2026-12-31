@@ -49,7 +49,7 @@ DEFAULT_CONFIG = {
         "open": {},                   # channel_id -> {user_id, category, claimed_by}
     },
     "moderation": {"enabled": True, "log_channel": None, "warns": {},
-                   "pending_role_restores": []},
+                   "pending_role_restores": [], "role_restore": {}},
     "designer": {"enabled": True, "custom_designs": {}, "selected": None},
     "roles": {"enabled": True},
     "invites": {
