@@ -21,6 +21,8 @@ HELP_CATEGORIES = {
                  "$rolecolour @role #hex", "$bulkstyle <palette>"],
     "🎨 Designer": ["$design list", "$design apply <style>",
                     "$restyle <style> [#channel]", "$template <style>"],
+    "🎀 Embeds": ["$embed list", "$embed rules/welcome/announcement [#channel] [#hex]",
+                  "$embed custom [#channel] [#hex] Title | body | footer"],
     "🎫 Tickets": ["$ticketpanel", "$ticketsetup @role #category #log"],
     "📨 Invites": ["$invites [@user]", "$invitetop", "$invitereset @user"],
     "💬 Messages": ["$messages [@user]", "$msgtop", "$channelstats"],
