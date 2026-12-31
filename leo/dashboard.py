@@ -89,6 +89,17 @@ code{background:rgba(0,229,255,.1);padding:2px 7px;border-radius:7px;color:var(-
 .spark{width:100%;height:90px}
 .login{max-width:420px;margin:12vh auto;text-align:center}
 ::-webkit-scrollbar{width:9px}::-webkit-scrollbar-thumb{background:linear-gradient(var(--cyan),var(--violet));border-radius:99px}
+.search{position:sticky;top:76px;z-index:5;margin:18px 0}
+.search input{font-size:17px;padding:16px 20px;border-radius:999px;
+background:rgba(5,9,20,.85);box-shadow:0 0 30px rgba(0,229,255,.25)}
+.cmd{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;
+padding:10px 0;border-bottom:1px solid rgba(138,163,191,.14);font-size:14px}
+.cmd:last-child{border-bottom:none}.cmd span{color:var(--mut)}
+details{padding:12px 0;border-bottom:1px solid rgba(138,163,191,.14)}
+summary{cursor:pointer;font-weight:700}details p{color:var(--mut);margin-top:8px;font-size:14px;line-height:1.6}
+.step{display:flex;gap:14px;padding:12px 0;border-bottom:1px solid rgba(138,163,191,.14)}
+.step b{font-family:Orbitron,Inter,sans-serif;color:var(--cyan);font-size:20px}
+.step p{color:var(--mut);font-size:14px;line-height:1.6}
 @media(max-width:640px){nav{margin-left:0;width:100%;overflow-x:auto;flex-wrap:nowrap;
 padding-bottom:4px}nav a{white-space:nowrap}.stat{font-size:27px}}
 """
@@ -105,7 +116,78 @@ x.shadowBlur=8;x.shadowColor=`rgba(${p.h},.9)`;x.fill()}requestAnimationFrame(ti
 """
 
 PAGES = [("/", "Overview"), ("/moderation", "Moderation & Commands"),
-         ("/security", "Anti-Nuke & Anti-Raid"), ("/tickets", "Tickets & Designer")]
+         ("/security", "Anti-Nuke & Anti-Raid"), ("/tickets", "Tickets & Designer"),
+         ("/help", "Help Centre")]
+
+HELP_COMMANDS = {
+    "🛡 Security": [
+        ("$antinuke on/off", "Enable or disable anti-nuke protection"),
+        ("$whitelist add/remove @user", "Exempt a trusted user from anti-nuke"),
+        ("$antiraid on/off", "Enable or disable anti-raid protection"),
+        ("$lockdown on/off", "Lock or unlock the server during a raid"),
+    ],
+    "🔨 Moderation": [
+        ("$ban @user [reason]", "Ban a member"),
+        ("$kick @user [reason]", "Kick a member"),
+        ("$timeout @user 10m [reason]", "Timeout a member (alias $mute)"),
+        ("$untimeout @user", "Remove a timeout"),
+        ("$warn @user [reason]", "Warn a member, saved to history"),
+        ("$warnings @user", "View warning history"),
+        ("$purge <amount>", "Bulk delete messages"),
+        ("$slowmode <seconds>", "Set channel slowmode"),
+        ("$lock / $unlock", "Lock or unlock a channel"),
+        ("$nick @user <name>", "Change a member nickname"),
+    ],
+    "🎭 Roles": [
+        ("$role add/remove @user @role", "Assign or remove a role"),
+        ("$give/$take @user @role", "Quick role assign/remove"),
+        ("$rolemove @role <position>", "Move a role in the hierarchy"),
+        ("$rolecreate <name> [#colour]", "Create a role"),
+        ("$rolestyle list/create <palette>", "Styled role sets"),
+        ("$gradient <name> <ramp>", "Gradient-look role set"),
+        ("$rolecolour @role #hex", "Recolour a role"),
+        ("$bulkstyle <palette>", "Bulk recolour roles"),
+    ],
+    "🎨 Designer": [
+        ("$design list", "List channel layout styles"),
+        ("$design apply <style>", "Build a styled channel layout"),
+        ("$restyle <style> [#channel]", "Decorate a channel name"),
+        ("$template <style>", "Apply a full server template"),
+    ],
+    "🎀 Embeds": [
+        ("$embed list", "List embed templates"),
+        ("$embed rules/welcome/announcement [#channel] [#hex]",
+         "Post a cute Components V2 container; attach an image as banner"),
+        ("$embed custom #channel #hex Title | body | footer",
+         "Post your own styled embed"),
+    ],
+    "🎫 Tickets": [
+        ("$ticketpanel", "Post the ticket panel"),
+        ("$ticketsetup @role #category #log", "Configure tickets"),
+    ],
+    "📨 Invites": [
+        ("$invites [@user]", "Total / Fakes / Left / Net invites"),
+        ("$invitetop", "Invite leaderboard"),
+        ("$invitereset @user", "Reset invite stats"),
+    ],
+    "💬 Messages": [
+        ("$messages [@user]", "Message count"),
+        ("$msgtop", "Message leaderboard"),
+        ("$channelstats", "Per-channel activity"),
+    ],
+    "👑 Delegation": [
+        ("$delegate @user", "Bot owner only: grant delegation"),
+        ("$undelegate @user", "Bot owner only: revoke delegation"),
+        ("$delegates", "List delegates"),
+    ],
+    "ℹ Utility": [
+        ("$ping", "Bot latency"),
+        ("$userinfo [@user]", "Member info"),
+        ("$serverinfo", "Server info"),
+        ("$avatar [@user]", "Avatar link"),
+        ("$help", "This help centre in Discord"),
+    ],
+}
 
 
 def esc(value):
@@ -462,6 +544,63 @@ style="width:auto;padding:8px 12px">{options}</select></form>
         await self.bot.store.save(guild.id)
         raise web.HTTPFound(f"{back}?guild={guild.id}")
 
+    async def help_centre(self, request):
+        cards = ""
+        total = 0
+        for category, commands in HELP_COMMANDS.items():
+            total += len(commands)
+            rows = "".join(
+                f'<div class="cmd" data-search="{esc((cmd + " " + desc).lower())}">'
+                f'<code>{esc(cmd)}</code><span>{esc(desc)}</span></div>'
+                for cmd, desc in commands)
+            cards += (f'<div class="panel help-cat"><h2>{esc(category)}</h2>'
+                      f'{rows}</div>')
+        body = f"""
+<h1>🦁 Leo Help Centre</h1>
+<p class="sub">Every command, setup guide and answer — prefix <code>$</code></p>
+<div class="grid">
+<div class="card"><div class="stat">{total}</div><div class="label">Commands listed</div></div>
+<div class="card"><div class="stat">{len(HELP_COMMANDS)}</div><div class="label">Categories</div></div>
+<div class="card"><div class="stat">24/7</div><div class="label">Anti-nuke + anti-raid</div></div>
+</div>
+<div class="search"><input id="q" type="search" placeholder="🔍 Search commands… try: ban, embed, invites"></div>
+<div id="results">{cards}</div>
+<div class="panel"><h2>🚀 Quick start</h2>
+<div class="step"><b>1</b><p>Invite Leo and drag Leo's role <b>above</b> every role it must punish, restyle or move.</p></div>
+<div class="step"><b>2</b><p>Run <code>$antinuke on</code> and <code>$antiraid on</code>. Whitelist only people you fully trust with <code>$whitelist add @user</code>.</p></div>
+<div class="step"><b>3</b><p>Set up tickets with <code>$ticketsetup @support #category #log</code>, then post <code>$ticketpanel</code>.</p></div>
+<div class="step"><b>4</b><p>Design your server with <code>$design list</code>, post a rulebook with <code>$embed rules</code>, and configure everything else on this dashboard.</p></div>
+</div>
+<div class="panel"><h2>❓ FAQ</h2>
+<details><summary>Why can't Leo punish or move a role?</summary><p>Discord hierarchy: Leo can only act on roles below Leo's own top role. Move Leo higher in Server Settings → Roles. The bot owner and delegates can manage roles below Leo even if their own role is lower.</p></details>
+<details><summary>What counts as fake invites?</summary><p>Rejoins, bot accounts and detected alts are <b>Fakes</b>. Real members who joined then left are <b>Left</b>. Net = Total − Fakes − Left.</p></details>
+<details><summary>How do I make the cute rulebook embed?</summary><p>Run <code>$embed rules #rules #f7a8c4</code> and attach a banner image to the command. Use <code>$embed custom</code> for your own title, body and footer.</p></details>
+<details><summary>Who can use this dashboard?</summary><p>Server administrators and the bot owner. Log in with Discord from the home page.</p></details>
+<details><summary>Leo went offline — what happened?</summary><p>Free hosting sleeps when idle. Ping the <code>/health</code> page every 5 minutes with an uptime monitor to keep Leo awake.</p></details>
+</div>
+<script>
+const q=document.getElementById('q');
+q.addEventListener('input',()=>{{const v=q.value.toLowerCase().trim();
+document.querySelectorAll('.cmd').forEach(el=>{{
+el.style.display=!v||el.dataset.search.includes(v)?'':'none'}});
+document.querySelectorAll('.help-cat').forEach(cat=>{{
+const any=[...cat.querySelectorAll('.cmd')].some(el=>el.style.display!=='none');
+cat.style.display=any?'':'none'}});}});
+</script>"""
+        ctx = await self._context(request)
+        if ctx is not None:
+            guild, guilds, _config = ctx
+            return self.page("Help Centre", "/help", guild, guilds, body)
+        return web.Response(content_type="text/html", text=f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leo · Help Centre</title><style>{CSS}</style></head><body>
+<canvas id="particles"></canvas>
+<header><div class="logo">🦁 LEO</div><nav>
+<a href="/">Dashboard</a><a href="/help" class="active">Help Centre</a>
+</nav></header>
+<main>{body}</main><script>{JS}</script></body></html>""")
+
     async def health(self, request):
         return web.json_response({"ok": True, "bot": "Leo",
                                   "guilds": len(self.bot.guilds),
@@ -476,6 +615,7 @@ style="width:auto;padding:8px 12px">{options}</select></form>
         app.router.add_get("/login", self.login)
         app.router.add_get("/callback", self.callback)
         app.router.add_post("/save/{section}", self.save)
+        app.router.add_get("/help", self.help_centre)
         app.router.add_get("/health", self.health)
         return app
 
