@@ -50,8 +50,13 @@ dashboard. Prefix: `$`.
   images, separator, styled markdown text, footer) like designer rulebooks.
   `$embed custom #channel #hex Title | body | footer` for your own text;
   attach an image to the command to use it as the banner. Admin only.
-- **Dashboard** — futuristic dark-glass 4-page website (Overview,
-  Moderation & Commands, Anti-Nuke & Anti-Raid, Tickets & Designer) with
+- **Help Centre** — futuristic searchable command centre at `/help`
+  (public, no login) with every command, quick-start guide and FAQ;
+  `$help` in Discord posts the same categories as a styled container
+  linking back to it.
+- **Dashboard** — futuristic dark-glass website (Overview,
+  Moderation & Commands, Anti-Nuke & Anti-Raid, Tickets & Designer,
+  Help Centre) with
   Discord OAuth login, animated particle/grid background, glowing stat
   cards, activity sparkline, top inviters/messagers, and settings forms
   that save through the storage layer. Fully responsive for phone use.
