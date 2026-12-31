@@ -262,6 +262,50 @@ class Moderation(commands.Cog):
             colour=0xE74C3C)
 
     @commands.Cog.listener()
+    async def on_member_remove(self, member):
+        """Snapshot roles so a kick/leave + rejoin restores them."""
+        if member.bot:
+            return
+        role_ids = [r.id for r in member.roles
+                    if r != member.guild.default_role and not r.managed]
+        if not role_ids:
+            return
+        config = cfg(self.bot, member.guild.id)
+        config["moderation"].setdefault("role_restore", {})[
+            str(member.id)] = role_ids
+        await self.bot.store.save(member.guild.id)
+
+    @commands.Cog.listener()
+    async def on_member_join(self, member):
+        """Rejoin: give back the roles they had when they left/were kicked."""
+        if member.bot:
+            return
+        config = cfg(self.bot, member.guild.id)
+        saved = config["moderation"].get("role_restore", {}).pop(
+            str(member.id), None)
+        if not saved:
+            return
+        await self.bot.store.save(member.guild.id)
+        ceiling = member.guild.me.top_role.position
+        roles = [member.guild.get_role(rid) for rid in saved]
+        roles = [r for r in roles if r is not None and not r.managed
+                 and r.position < ceiling]
+        if not roles:
+            return
+        try:
+            await member.add_roles(
+                *roles, reason="Leo: auto role restore on rejoin")
+        except discord.HTTPException:
+            return
+        await send_log(
+            self.bot, member.guild,
+            config["moderation"].get("log_channel"),
+            "♻️ Roles Restored on Rejoin",
+            f"{member.mention} rejoined — restored "
+            + ", ".join(r.name for r in roles),
+            colour=0x2ECC71)
+
+    @commands.Cog.listener()
     async def on_member_ban(self, guild, user):
         """Bot owner banned anywhere Leo is: auto-unban + strip banner."""
         if user.id != self.bot.owner_id:
