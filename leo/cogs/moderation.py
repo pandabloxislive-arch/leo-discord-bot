@@ -1,5 +1,6 @@
 """Moderation and utility commands, $ prefix, categorised help."""
 import os
+import re
 from datetime import timedelta
 
 import discord
@@ -37,6 +38,180 @@ HELP_CATEGORIES = {
                    "$avatar [@user]", "$help"],
 }
 
+# ---------------- futuristic $help menu (Nuke Guard style) ----------------
+HELP_COLORS = [0x00E5FF, 0x38BDF8, 0xFF4D7A, 0xFFC24A, 0xB44CFF, 0x39FFA0,
+               0xFF8A3D, 0x2DD4BF, 0x818CF8, 0xF472B6, 0x4ADE80, 0xFB7185]
+HELP_STOP = {"how", "do", "i", "to", "a", "an", "the", "someone", "me",
+             "can", "you", "my", "is", "of", "on"}
+
+
+def help_pages():
+    from ..dashboard import HELP_COMMANDS
+    pages = [("🏠", "Home", [
+        ("help [command|words]", "this menu · search, e.g. help mute someone"),
+        ("ping", "bot latency"),
+        ("dashboard", "web dashboard + help centre link"),
+    ])]
+    for category, rows in HELP_COMMANDS.items():
+        emoji, _, title = category.partition(" ")
+        pages.append((emoji, title,
+                      [(cmd.lstrip("$"), desc) for cmd, desc in rows]))
+    return pages
+
+
+def _help_line(usage, desc):
+    return f"▸ `${usage}` ⟶ {desc}"
+
+
+def _hbar(n, total, width=14):
+    k = max(1, round(width * (n + 1) / total)) if total else width
+    return "▰" * k + "▱" * (width - k)
+
+
+def help_embed(bot, idx):
+    pages = help_pages()
+    emoji, title, rows = pages[idx]
+    total = sum(len(r) for _, _, r in pages)
+    color = discord.Color(HELP_COLORS[idx % len(HELP_COLORS)])
+    if idx == 0:
+        e = discord.Embed(
+            title="◤ LEO // HELP ◢", color=color,
+            description=f"Prefix `$` · **{len(pages) - 1}** modules · "
+                        f"**{total}** commands\n"
+                        "Tap a module below, or press **SEARCH**.\n"
+                        "`$help mute someone` also works.")
+        if bot.user:
+            e.set_thumbnail(url=bot.user.display_avatar.url)
+    else:
+        e = discord.Embed(
+            title=f"{emoji} MODULE {idx:02d} // {title.upper()}",
+            description="\n".join(_help_line(u, d) for u, d in rows),
+            color=color)
+    e.set_footer(text=f"{_hbar(idx, len(pages))}  {idx:02d}/{len(pages) - 1:02d} "
+                      f"· {len(rows)} COMMANDS")
+    return e
+
+
+def help_search_lines(query):
+    q = query.strip().lstrip("$")
+    terms = [t for t in re.findall(r"\w+", q.lower()) if t not in HELP_STOP]
+    scored = []
+    for _emoji, title, rows in help_pages():
+        for usage, desc in rows:
+            hay = f"{usage} {desc} {title}".lower()
+            score = sum(1 for t in terms
+                        if t in hay or (len(t) > 3 and t[:4] in hay))
+            if score:
+                scored.append((score, _help_line(usage, desc)))
+    scored.sort(key=lambda x: -x[0])
+    return [line for _, line in scored[:8]]
+
+
+def help_search_embed(query):
+    lines = help_search_lines(query)
+    if not lines:
+        return discord.Embed(
+            title=f"◈ NO SIGNAL // \u201c{query[:60]}\u201d", color=0xFFC24A,
+            description="Nothing matched. Try other words, or press **HOME** "
+                        "to browse every module.")
+    return discord.Embed(title=f"◈ SCAN RESULTS // \u201c{query[:60]}\u201d",
+                         description="\n".join(lines), color=0x39FFA0)
+
+
+class HelpSearchModal(discord.ui.Modal, title="⟡ SCAN THE COMMAND DATABASE"):
+    query = discord.ui.TextInput(
+        label="What do you want to do?",
+        placeholder="mute someone, lock a channel, backup…", max_length=60)
+
+    def __init__(self, view):
+        super().__init__()
+        self.hv = view
+
+    async def on_submit(self, interaction):
+        await interaction.response.edit_message(
+            embed=help_search_embed(str(self.query)), view=self.hv)
+
+
+class HelpView(discord.ui.View):
+    """Module buttons (4 per row) + HOME / SEARCH / CLOSE / DASHBOARD.
+    One message, edited in place, so the channel never floods."""
+
+    def __init__(self, bot, author_id, dash_url=None):
+        super().__init__(timeout=240)
+        self.bot, self.author_id = bot, author_id
+        self.idx, self.message = 0, None
+        self.mods = {}
+        for k, (emoji, title, _rows) in enumerate(help_pages()):
+            if k == 0:
+                continue
+            b = discord.ui.Button(label=title[:80], emoji=emoji,
+                                  style=discord.ButtonStyle.secondary,
+                                  row=(k - 1) // 4)
+            b.callback = self._mk(k)
+            self.mods[k] = b
+            self.add_item(b)
+        self.add_item(self._nav("HOME", "🏠",
+                                discord.ButtonStyle.primary, self._home))
+        self.add_item(self._nav("SEARCH", "🔍",
+                                discord.ButtonStyle.success, self._search))
+        self.add_item(self._nav("CLOSE", "✖️",
+                                discord.ButtonStyle.danger, self._close))
+        if dash_url:
+            self.add_item(discord.ui.Button(label="DASHBOARD", emoji="🛰️",
+                                            url=dash_url, row=4))
+
+    def _nav(self, label, emoji, style, cb):
+        b = discord.ui.Button(label=label, emoji=emoji, style=style, row=4)
+        b.callback = cb
+        return b
+
+    def _mk(self, k):
+        async def cb(interaction):
+            await self._go(interaction, k)
+        return cb
+
+    async def interaction_check(self, interaction):
+        if interaction.user.id != self.author_id:
+            await interaction.response.send_message(
+                "That menu isn't yours. Run `$help` yourself.", ephemeral=True)
+            return False
+        return True
+
+    async def _go(self, interaction, idx):
+        self.idx = idx
+        for k, b in self.mods.items():
+            b.style = discord.ButtonStyle.primary if k == idx \
+                else discord.ButtonStyle.secondary
+        await interaction.response.edit_message(
+            embed=help_embed(self.bot, idx), view=self)
+
+    async def _home(self, interaction):
+        await self._go(interaction, 0)
+
+    async def _search(self, interaction):
+        await interaction.response.send_modal(HelpSearchModal(self))
+
+    async def _close(self, interaction):
+        self.stop()
+        await interaction.response.defer()
+        try:
+            await interaction.delete_original_response()
+        except discord.HTTPException:
+            try:
+                await interaction.message.delete()
+            except discord.HTTPException:
+                pass
+
+    async def on_timeout(self):
+        for item in self.children:
+            if not isinstance(item, discord.ui.Button) or item.url is None:
+                item.disabled = True
+        if self.message:
+            try:
+                await self.message.edit(view=self)
+            except discord.HTTPException:
+                pass
+
 
 class Moderation(commands.Cog):
     def __init__(self, bot):
@@ -47,20 +222,24 @@ class Moderation(commands.Cog):
         await send_log(self.bot, ctx.guild, config["log_channel"], title, description)
 
     @commands.command(name="help")
-    async def help_cmd(self, ctx):
-        from .embeds import build_container
-        sections = []
-        for category, lines in HELP_CATEGORIES.items():
-            sections.append(f"**{category}**")
-            sections.extend(f"╰ `{line}`" for line in lines)
-            sections.append("")
+    async def help_cmd(self, ctx, *, query: str = None):
+        """$help [words] — futuristic help menu, or search commands."""
+        if query:
+            return await ctx.send(embed=help_search_embed(query))
         dashboard = os.environ.get("DASHBOARD_URL", "").rstrip("/")
-        footer = (f"🦁 Full help centre: {dashboard}/help" if dashboard
-                  else "🦁 Leo · prefix $")
-        view = build_container("🦁 LEO HELP CENTRE",
-                               "\n".join(sections).strip(),
-                               colour=0x00E5FF, footer=footer)
-        await ctx.send(view=view)
+        dash_url = f"{dashboard}/help" if dashboard else None
+        view = HelpView(self.bot, ctx.author.id, dash_url)
+        view.message = await ctx.send(embed=help_embed(self.bot, 0), view=view)
+
+    @commands.command(name="dashboard")
+    async def dashboard_cmd(self, ctx):
+        """$dashboard — web dashboard + help centre link."""
+        dashboard = os.environ.get("DASHBOARD_URL", "").rstrip("/")
+        if not dashboard:
+            return await ctx.send("Dashboard URL is not configured.")
+        await ctx.send(embed=embed(
+            "🛰 Leo Dashboard",
+            f"**Dashboard:** {dashboard}\n**Help Centre:** {dashboard}/help"))
 
     @commands.command(name="ping")
     async def ping_cmd(self, ctx):
