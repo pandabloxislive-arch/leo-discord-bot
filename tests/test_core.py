@@ -1,0 +1,202 @@
+"""Unit tests that run without Discord: storage chunking, config defaults,
+command parsing helpers, invite math, presets, dashboard rendering."""
+import asyncio
+import json
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from leo.defaults import default_config, invite_net, merge_defaults
+from leo.presets import CHANNEL_STYLES, ROLE_PALETTES, decorate_name
+from leo.storage import chunk_payload, unchunk_payload
+from leo.utils import (bypasses_security, can_manage_role,
+                       parse_colour, parse_duration)
+
+
+class StorageTests(unittest.TestCase):
+    def test_chunk_roundtrip_small(self):
+        payload = json.dumps({"a": 1})
+        self.assertEqual(unchunk_payload(chunk_payload(123, payload)), payload)
+
+    def test_chunk_roundtrip_large_and_shuffled(self):
+        payload = json.dumps({"data": "x" * 9000, "n": list(range(200))})
+        chunks = chunk_payload(999, payload)
+        self.assertGreater(len(chunks), 3)
+        self.assertTrue(all(len(c) <= 2000 for c in chunks))
+        self.assertEqual(unchunk_payload(list(reversed(chunks))), payload)
+
+    def test_unchunk_rejects_incomplete(self):
+        chunks = chunk_payload(1, "y" * 5000)
+        self.assertIsNone(unchunk_payload(chunks[:-1]))
+        self.assertIsNone(unchunk_payload(["random message"]))
+
+
+class ConfigTests(unittest.TestCase):
+    def test_defaults_complete(self):
+        cfg = default_config()
+        for section in ("antinuke", "antiraid", "tickets", "moderation",
+                        "invites", "messages"):
+            self.assertIn(section, cfg)
+        self.assertEqual(cfg["prefix"], "$")
+
+    def test_merge_fills_new_keys_and_keeps_stored(self):
+        merged = merge_defaults({"antinuke": {"punishment": "ban"},
+                                 "tickets": {"counter": 7}})
+        self.assertEqual(merged["antinuke"]["punishment"], "ban")
+        self.assertIn("thresholds", merged["antinuke"])
+        self.assertEqual(merged["tickets"]["counter"], 7)
+        self.assertIn("stats", merged["invites"])
+
+    def test_merge_handles_garbage(self):
+        self.assertEqual(merge_defaults(None)["prefix"], "$")
+        self.assertEqual(merge_defaults("junk")["prefix"], "$")
+
+
+class InviteMathTests(unittest.TestCase):
+    def test_net_formula(self):
+        self.assertEqual(invite_net({"total": 50, "fakes": 10, "left": 5}), 35)
+        self.assertEqual(invite_net({}), 0)
+
+
+class ParsingTests(unittest.TestCase):
+    def test_durations(self):
+        self.assertEqual(parse_duration("10m"), 600)
+        self.assertEqual(parse_duration("2h"), 7200)
+        self.assertEqual(parse_duration("7d"), 604800)
+        self.assertEqual(parse_duration("90"), 90)
+        self.assertIsNone(parse_duration("abc"))
+        self.assertIsNone(parse_duration(None))
+
+    def test_colours(self):
+        self.assertEqual(parse_colour("#ff8800"), 0xFF8800)
+        self.assertEqual(parse_colour("00e5ff"), 0x00E5FF)
+        self.assertIsNone(parse_colour("red"))
+        self.assertIsNone(parse_colour("#fff"))
+
+    def test_security_bypass(self):
+        self.assertTrue(bypasses_security(1, 1, 2, []))       # guild owner
+        self.assertTrue(bypasses_security(2, 1, 2, []))       # bot owner
+        self.assertTrue(bypasses_security(3, 1, 2, [3]))      # whitelist
+        self.assertFalse(bypasses_security(4, 1, 2, [3]))     # stranger
+
+
+class AuthorityTests(unittest.TestCase):
+    # Bot top role at position 20, Head Admin at 15, delegate top at 5.
+    def check(self, actor, actor_top, role_pos, **kw):
+        return can_manage_role(actor, actor_top, role_pos, 20, 42, [7], **kw)
+
+    def test_owner_and_delegate_below_bot_allowed(self):
+        self.assertTrue(self.check(42, 1, 15)[0])   # owner, low own role
+        self.assertTrue(self.check(7, 5, 15)[0])    # delegate below Head Admin
+        self.assertEqual(self.check(7, 5, 15)[1], "delegate")
+
+    def test_at_or_above_bot_blocked_for_everyone(self):
+        self.assertFalse(self.check(42, 30, 20)[0])  # owner at bot ceiling
+        self.assertFalse(self.check(7, 5, 25)[0])    # delegate above bot
+        self.assertFalse(self.check(9, 30, 20)[0])   # regular above bot
+
+    def test_everyone_and_managed_blocked(self):
+        self.assertFalse(self.check(42, 30, 0, is_everyone=True)[0])
+        self.assertFalse(self.check(7, 5, 10, is_managed=True)[0])
+
+    def test_regular_member_hierarchy(self):
+        self.assertTrue(self.check(9, 12, 10)[0])    # below own top: ok
+        self.assertFalse(self.check(9, 12, 15)[0])   # above own top: blocked
+        self.assertFalse(self.check(9, 12, 12)[0])   # equal: blocked
+
+
+class PresetTests(unittest.TestCase):
+    def test_styles_and_palettes_valid(self):
+        for layout in CHANNEL_STYLES.values():
+            self.assertTrue(layout)
+            for category, channels in layout:
+                self.assertTrue(category and channels)
+        for roles in ROLE_PALETTES.values():
+            for name, hex_colour in roles:
+                self.assertIsNotNone(parse_colour(hex_colour), name)
+
+    def test_decorate_name(self):
+        self.assertEqual(decorate_name("aesthetic", "General Chat"),
+                         "✦・general-chat")
+        self.assertEqual(decorate_name("minimal", "General"), "general")
+
+
+class DashboardRenderTests(unittest.TestCase):
+    def test_pages_render(self):
+        """Render all 4 dashboard pages with a fake bot via aiohttp test utils."""
+        os.environ["DASHBOARD_SECRET"] = "test-secret"
+        from aiohttp.test_utils import TestClient, TestServer
+        from leo.dashboard import Dashboard
+
+        class FakeGuild:
+            id = 111
+            name = "Test Guild"
+            member_count = 500
+            channels = [object()] * 12
+            owner_id = 42
+
+            def get_member(self, uid):
+                return None
+
+        class FakeStore:
+            def __init__(self):
+                self.config = default_config()
+                self.config["messages"]["users"]["7"] = {
+                    "total": 99, "days": {}}
+                self.config["invites"]["stats"]["7"] = {
+                    "total": 10, "fakes": 2, "left": 1}
+
+            def get(self, guild_id):
+                return self.config
+
+            async def save(self, guild_id):
+                pass
+
+        class FakeBot:
+            owner_id = 42
+            guilds = [FakeGuild()]
+            store = FakeStore()
+
+            def is_ready(self):
+                return True
+
+        async def run():
+            dash = Dashboard(FakeBot())
+            client = TestClient(TestServer(dash.app()))
+            await client.start_server()
+            try:
+                # Unauthenticated: login page.
+                resp = await client.get("/")
+                self.assertEqual(resp.status, 200)
+                self.assertIn("Login with Discord", await resp.text())
+                # Authenticated as bot owner: all 4 pages.
+                cookie = {"leo_session": f"42.{dash._sign(42)}"}
+                for path, marker in [("/", "Overview"),
+                                     ("/moderation", "Moderation"),
+                                     ("/security", "Anti-Nuke"),
+                                     ("/tickets", "Tickets")]:
+                    resp = await client.get(path, cookies=cookie)
+                    self.assertEqual(resp.status, 200, path)
+                    text = await resp.text()
+                    self.assertIn(marker, text, path)
+                    self.assertIn("particles", text, path)
+                resp = await client.get("/health")
+                self.assertEqual((await resp.json())["bot"], "Leo")
+                # Save round-trip through the store.
+                resp = await client.post(
+                    "/save/antiraid?guild=111", cookies=cookie,
+                    data={"enabled": "1", "lockdown": "0",
+                          "join_rate_limit": "7"}, allow_redirects=False)
+                self.assertEqual(resp.status, 302)
+                self.assertEqual(
+                    FakeBot.store.config["antiraid"]["join_rate_limit"], 7)
+            finally:
+                await client.close()
+
+        asyncio.run(run())
+
+
+if __name__ == "__main__":
+    unittest.main()
