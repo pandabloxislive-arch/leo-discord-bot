@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: leo-discord-bot
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    envVars:
+      - key: DISCORD_TOKEN
+        sync: false
+      - key: BOT_OWNER_ID
+        sync: false
+      - key: DATA_GUILD_ID
+        sync: false
+      - key: DASHBOARD_URL
+        sync: false
+      - key: DASHBOARD_SECRET
+        sync: false
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
