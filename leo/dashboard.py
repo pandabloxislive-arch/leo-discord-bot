@@ -129,8 +129,8 @@ HELP_COMMANDS = {
         ("$ownerping on/off", "Block normal members pinging the owner"),
     ],
     "🔨 Moderation": [
-        ("$ban @user [reason]", "Ban a member"),
-        ("$kick @user [reason]", "Kick a member"),
+        ("$ban / $b @user [reason]", "Ban a member"),
+        ("$kick / $k @user [reason]", "Kick a member"),
         ("$timeout @user 10m [reason]", "Timeout a member (alias $mute)"),
         ("$untimeout @user", "Remove a timeout"),
         ("$warn @user [reason]", "Warn a member, saved to history"),
@@ -193,6 +193,7 @@ HELP_COMMANDS = {
     ],
     "ℹ Utility": [
         ("$ping", "Bot latency"),
+        ("$prefix [new|reset]", "Show/change Leo prefix (admin)"),
         ("$userinfo [@user]", "Member info"),
         ("$serverinfo", "Server info"),
         ("$avatar [@user]", "Avatar link"),

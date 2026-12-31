@@ -4,7 +4,7 @@ from discord.ext import commands
 
 from .utils import bypasses_security
 
-LEO_COLOUR = 0xF5A623
+LEO_COLOUR = 0x00E5FF  # futuristic cyan
 
 
 def cfg(bot, guild_id):
@@ -12,7 +12,25 @@ def cfg(bot, guild_id):
 
 
 def embed(title, description="", colour=LEO_COLOUR):
-    return discord.Embed(title=title, description=description, colour=colour)
+    """Futuristic Leo embed: bracketed title, system footer."""
+    clean = title.strip()
+    if not clean.startswith("◤"):
+        clean = f"◤ {clean} ◢"
+    e = discord.Embed(title=clean, description=description, colour=colour)
+    e.set_footer(text="LEO // SYSTEM ONLINE")
+    return e
+
+
+def ok(title, description=""):
+    return embed(f"✅ {title}", description, colour=0x39FFA0)
+
+
+def err(title, description=""):
+    return embed(f"⛔ {title}", description, colour=0xFF4D7A)
+
+
+def info(title, description=""):
+    return embed(f"◈ {title}", description, colour=LEO_COLOUR)
 
 
 async def send_log(bot, guild, channel_id, title, description, colour=LEO_COLOUR):

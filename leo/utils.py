@@ -1,7 +1,9 @@
 """Small pure helpers (no Discord imports, unit-testable)."""
 import re
 
-_DURATION = re.compile(r"^(\d+)\s*([smhdw])?$", re.I)
+_DURATION = re.compile(
+    r"^(\d+)\s*(s|sec|secs|second|seconds|m|min|mins|minute|minutes|"
+    r"h|hr|hrs|hour|hours|d|day|days|w|week|weeks)?$", re.I)
 _UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
 
 
@@ -12,7 +14,7 @@ def parse_duration(text):
     match = _DURATION.match(str(text).strip())
     if not match:
         return None
-    return int(match.group(1)) * _UNITS[(match.group(2) or "s").lower()]
+    return int(match.group(1)) * _UNITS[(match.group(2) or "s")[0].lower()]
 
 
 def parse_colour(text):

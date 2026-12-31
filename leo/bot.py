@@ -13,13 +13,25 @@ COGS = ["antinuke", "antiraid", "tickets", "moderation",
         "designer", "roles", "invites", "messages", "delegation", "embeds", "backup"]
 
 
+def _prefix_for(bot, message):
+    """Per-server prefix (default $), mention always works too."""
+    prefix = "$"
+    if message.guild is not None:
+        try:
+            prefix = bot.store.get(message.guild.id).get("prefix") or "$"
+        except Exception:
+            prefix = "$"
+    return commands.when_mentioned_or(prefix)(bot, message)
+
+
 class Leo(commands.Bot):
     def __init__(self):
         intents = discord.Intents.default()
         intents.members = True          # joins, invites, anti-raid
         intents.message_content = True  # $ commands, spam/link filters
         intents.moderation = True       # audit log entries for anti-nuke
-        super().__init__(command_prefix="$", intents=intents, help_command=None)
+        super().__init__(command_prefix=_prefix_for, intents=intents,
+                         help_command=None)
         self.owner_id = int(os.environ["BOT_OWNER_ID"]) \
             if os.environ.get("BOT_OWNER_ID") else None
         data_guild = os.environ.get("DATA_GUILD_ID")
@@ -43,6 +55,28 @@ class Leo(commands.Bot):
             await self.dashboard.start(port)
             self._dashboard_started = True
             print(f"🌐 Dashboard on port {port}")
+
+    async def on_command_error(self, ctx, error):
+        from .helpers import err
+        if isinstance(error, commands.CommandNotFound):
+            return
+        if isinstance(error, commands.MissingPermissions):
+            msg = "You don't have permission for that command."
+        elif isinstance(error, commands.MissingRequiredArgument):
+            msg = f"Missing `{error.param.name}`. Check `$help {ctx.command}`."
+        elif isinstance(error, commands.BadArgument):
+            msg = "That argument doesn't look right. Check `$help`."
+        elif isinstance(error, commands.CheckFailure):
+            msg = "That command is restricted."
+        else:
+            msg = "Something broke running that. Try again."
+            print(f"command error: {error!r}")
+        try:
+            await ctx.send(embed=err("ACCESS DENIED" if isinstance(
+                error, (commands.MissingPermissions, commands.CheckFailure))
+                else "ERROR", msg), delete_after=10)
+        except discord.HTTPException:
+            pass
 
     async def close(self):
         try:
