@@ -32,7 +32,7 @@ DEFAULT_CONFIG = {
         "mute_minutes": 10,           # timeout length for spam punishment
         "safe_channels": [],          # spam safe-haven channel/category ids
         "ownerping": True,            # block normal members pinging owner
-        "ownerping_strikes": 3,       # strikes in 10 min before timeout
+        "ownerping_strikes": 2,       # 1st warn, 2nd = 30s timeout
         "block_invite_links": True,
         "block_links": False,
         "lockdown": False,
