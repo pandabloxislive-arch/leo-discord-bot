@@ -48,7 +48,8 @@ DEFAULT_CONFIG = {
         "counter": 0,
         "open": {},                   # channel_id -> {user_id, category, claimed_by}
     },
-    "moderation": {"enabled": True, "log_channel": None, "warns": {}},
+    "moderation": {"enabled": True, "log_channel": None, "warns": {},
+                   "pending_role_restores": []},
     "designer": {"enabled": True},
     "roles": {"enabled": True},
     "invites": {
