@@ -50,7 +50,7 @@ DEFAULT_CONFIG = {
     },
     "moderation": {"enabled": True, "log_channel": None, "warns": {},
                    "pending_role_restores": []},
-    "designer": {"enabled": True},
+    "designer": {"enabled": True, "custom_designs": {}, "selected": None},
     "roles": {"enabled": True},
     "invites": {
         "enabled": True,

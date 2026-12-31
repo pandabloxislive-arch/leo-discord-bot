@@ -16,6 +16,8 @@ import aiohttp
 from aiohttp import web
 
 from .defaults import invite_net
+from .designs import (THEMES, VIBES, design_count, design_from_text,
+                      design_to_text, generate_design, parse_design_id)
 from .presets import CHANNEL_STYLES, GRADIENT_RAMPS, ROLE_PALETTES
 
 CSS = """
@@ -76,7 +78,7 @@ border-bottom:1px solid rgba(138,163,191,.14);font-size:14px}
 .on{background:rgba(0,229,255,.18);color:var(--cyan);border:1px solid var(--cyan)}
 .off{background:rgba(255,80,80,.14);color:#ff8a8a;border:1px solid rgba(255,80,80,.5)}
 form label{display:block;font-size:13px;color:var(--mut);margin:12px 0 5px;font-weight:600}
-input,select{width:100%;background:rgba(5,9,20,.7);border:1px solid var(--line);
+input,select,textarea{width:100%;background:rgba(5,9,20,.7);border:1px solid var(--line);
 border-radius:12px;color:var(--ink);padding:11px 13px;font-size:15px;outline:none;transition:.2s}
 input:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(0,229,255,.2)}
 button{margin-top:18px;border:none;cursor:pointer;font-weight:800;letter-spacing:1px;
@@ -116,8 +118,8 @@ x.shadowBlur=8;x.shadowColor=`rgba(${p.h},.9)`;x.fill()}requestAnimationFrame(ti
 """
 
 PAGES = [("/", "Overview"), ("/moderation", "Moderation & Commands"),
-         ("/security", "Anti-Nuke & Anti-Raid"), ("/tickets", "Tickets & Designer"),
-         ("/help", "Help Centre")]
+         ("/security", "Anti-Nuke & Anti-Raid"), ("/tickets", "Tickets"),
+         ("/designs", "🎨 Designs"), ("/help", "Help Centre")]
 
 HELP_COMMANDS = {
     "🛡 Security": [
@@ -556,6 +558,125 @@ style="width:auto;padding:8px 12px">{options}</select></form>
         await self.bot.store.save(guild.id)
         raise web.HTTPFound(f"{back}?guild={guild.id}")
 
+
+    def _design_for(self, config, design_id):
+        custom = config.get("designer", {}).get("custom_designs", {})
+        if design_id in custom:
+            return custom[design_id]
+        theme, vibe = parse_design_id(design_id)
+        return generate_design(theme, vibe) if theme else None
+
+    async def designs(self, request):
+        ctx = await self._context(request)
+        if ctx is None:
+            return self.login_page()
+        guild, guilds, config = ctx
+        q = request.query.get("q", "").strip().lower()
+        selected_id = request.query.get("id", "gaming-classic")
+        design = self._design_for(config, selected_id) or \
+            generate_design("gaming", "classic")
+        custom = config.get("designer", {}).get("custom_designs", {})
+        cards, shown = [], 0
+        for theme, (emoji, palette, _t, _e) in THEMES.items():
+            for vibe in VIBES:
+                did = f"{theme}-{vibe}"
+                if q and q not in did:
+                    continue
+                if shown >= 60:
+                    break
+                shown += 1
+                dots = "".join(
+                    f'<span style="display:inline-block;width:12px;height:12px;'
+                    f'border-radius:50%;background:#{c};margin-right:3px"></span>'
+                    for c in palette)
+                tag = " ✏️custom" if did in custom else ""
+                cards.append(
+                    f'<a class="card" style="text-decoration:none;color:inherit" '
+                    f'href="/designs?guild={guild.id}&id={did}">'
+                    f'<div style="font-size:26px">{emoji}</div>'
+                    f'<b>{esc(did)}</b>{tag}<div style="margin-top:8px">{dots}</div>'
+                    f'<div class="sub" style="margin:6px 0 0;font-size:12px">'
+                    f'9 roles · 19 channels · staff area</div></a>')
+            if shown >= 60:
+                break
+        roles_text, channels_text = design_to_text(design)
+        role_rows = "".join(
+            f'<div class="row"><span>{i + 1}. '
+            f'<span style="color:#{r["colour"]}">⬤</span> {esc(r["name"])}</span>'
+            f'<code>{esc(r["tier"])}</code></div>'
+            for i, r in enumerate(design["roles"]))
+        msg = request.query.get("msg", "")
+        body = f"""
+<h1>🎨 Server Designs</h1>
+<p class="sub">{design_count():,} designs · {len(THEMES)} themes × {len(VIBES)} vibes ·
+every design = role hierarchy + channels + private staff area · {esc(guild.name)}</p>
+{f'<div class="panel"><b>{esc(msg)}</b></div>' if msg else ''}
+<form method="get" style="display:flex;gap:10px;margin-bottom:18px">
+<input type="hidden" name="guild" value="{guild.id}">
+<input name="q" value="{esc(q)}" placeholder="Search designs… e.g. anime, royal, fire, hyderabadi">
+<button style="margin:0">Search</button></form>
+<div class="grid">{''.join(cards) or '<div class="card">No designs match.</div>'}</div>
+<p class="sub" style="margin-top:12px">Showing {shown} — search to narrow down.</p>
+<div class="panel" style="margin-top:22px"><h2>{design['emoji']} Editing: {esc(design['id'])}
+{' (custom)' if design.get('custom') else ''}</h2>
+<div class="cols"><div>{role_rows}</div>
+<div><form method="post" action="/designs/save?guild={guild.id}&id={esc(design['id'])}">
+<label>Roles — one per line: Name | #hex | tier
+(administrator/manage/moderate/vip/booster/member), top = highest</label>
+<textarea name="roles" rows="10">{esc(roles_text)}</textarea>
+<label>Channels — # Category, [private] staff-only, [voice] voice channel</label>
+<textarea name="channels" rows="16">{esc(channels_text)}</textarea>
+<button>💾 Save my edited design</button></form>
+<form method="post" action="/designs/apply?guild={guild.id}&id={esc(design['id'])}">
+<button>🏗 Apply this design to {esc(guild.name)}</button></form>
+<form method="post" action="/designs/reset?guild={guild.id}&id={esc(design['id'])}">
+<button>↩ Reset to original</button></form>
+<p class="sub" style="margin-top:10px;font-size:13px">Applying creates missing roles
+(in hierarchy order) and channels; existing names are skipped, nothing is deleted.
+Leo's role should sit above the design roles for correct hierarchy.</p>
+</div></div></div>"""
+        return self.page("Designs", "/designs", guild, guilds, body)
+
+    async def designs_action(self, request):
+        ctx = await self._context(request)
+        if ctx is None:
+            raise web.HTTPFound("/")
+        guild, guilds, config = ctx
+        action = request.match_info["action"]
+        design_id = request.query.get("id", "")
+        design = self._design_for(config, design_id)
+        if design is None:
+            raise web.HTTPFound(f"/designs?guild={guild.id}&msg=Unknown+design")
+        designer_cfg = config.setdefault("designer", {})
+        custom = designer_cfg.setdefault("custom_designs", {})
+        if action == "save":
+            form = await request.post()
+            edited = design_from_text(design, form.get("roles", ""),
+                                      form.get("channels", ""))
+            if edited is None:
+                msg = "Invalid edit — need at least one role and category"
+            else:
+                custom[design_id] = edited
+                designer_cfg["selected"] = design_id
+                await self.bot.store.save(guild.id)
+                msg = f"Saved custom design {design_id}"
+        elif action == "reset":
+            custom.pop(design_id, None)
+            await self.bot.store.save(guild.id)
+            msg = f"Reset {design_id} to original"
+        elif action == "apply":
+            cog = self.bot.get_cog("Designer")
+            created, skipped = await cog.apply_design(guild, design)
+            designer_cfg["selected"] = design_id
+            await self.bot.store.save(guild.id)
+            msg = (f"Applied {design_id}: {len(created)} created, "
+                   f"{len(skipped)} skipped (already existed)")
+        else:
+            raise web.HTTPNotFound()
+        raise web.HTTPFound(
+            f"/designs?guild={guild.id}&id={design_id}&msg="
+            + msg.replace(" ", "+"))
+
     async def help_centre(self, request):
         cards = ""
         total = 0
@@ -624,6 +745,8 @@ cat.style.display=any?'':'none'}});}});
         app.router.add_get("/moderation", self.moderation)
         app.router.add_get("/security", self.security)
         app.router.add_get("/tickets", self.tickets)
+        app.router.add_get("/designs", self.designs)
+        app.router.add_post("/designs/{action}", self.designs_action)
         app.router.add_get("/login", self.login)
         app.router.add_get("/callback", self.callback)
         app.router.add_post("/save/{section}", self.save)
