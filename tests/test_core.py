@@ -182,6 +182,12 @@ class DashboardRenderTests(unittest.TestCase):
                     text = await resp.text()
                     self.assertIn(marker, text, path)
                     self.assertIn("particles", text, path)
+                resp = await client.get("/help")
+                self.assertEqual(resp.status, 200)
+                help_text = await resp.text()
+                self.assertIn("Help Centre", help_text)
+                self.assertIn("$embed rules", help_text)
+                self.assertIn("Search commands", help_text)
                 resp = await client.get("/health")
                 self.assertEqual((await resp.json())["bot"], "Leo")
                 # Save round-trip through the store.
