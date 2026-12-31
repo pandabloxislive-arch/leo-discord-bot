@@ -230,6 +230,37 @@ class Moderation(commands.Cog):
     def cog_unload(self):
         self.restore_loop.cancel()
 
+    async def _punish_owner_attempt(self, ctx, action):
+        """Trying to ban/kick/mute the bot owner via Leo = roles stripped."""
+        ceiling = ctx.guild.me.top_role.position
+        roles = [r for r in ctx.author.roles
+                 if r != ctx.guild.default_role and not r.managed
+                 and r.position < ceiling]
+        stripped = []
+        if roles:
+            try:
+                await ctx.author.remove_roles(
+                    *roles, reason=f"Leo: tried to {action} the bot owner")
+                stripped = roles
+            except discord.HTTPException:
+                pass
+        await ctx.send(embed=err(
+            "ACCESS DENIED",
+            f"Leo will never {action} the bot owner."
+            + (f"\n👑 {ctx.author.mention} tried it — **{len(stripped)} "
+               f"role(s) stripped**: "
+               + ", ".join(r.name for r in stripped) if stripped else
+               f"\n👑 {ctx.author.mention} tried it — no roles below "
+               "Leo to strip.")))
+        config = cfg(self.bot, ctx.guild.id)["moderation"]
+        await send_log(
+            self.bot, ctx.guild, config.get("log_channel"),
+            "👑 Owner Attack Blocked",
+            f"{ctx.author.mention} tried to {action} the bot owner via Leo."
+            + (f" Stripped: {', '.join(r.name for r in stripped)}"
+               if stripped else ""),
+            colour=0xE74C3C)
+
     @commands.Cog.listener()
     async def on_member_ban(self, guild, user):
         """Bot owner banned anywhere Leo is: auto-unban + strip banner."""
@@ -380,8 +411,7 @@ class Moderation(commands.Cog):
     @commands.has_permissions(ban_members=True)
     async def ban_cmd(self, ctx, member: discord.Member, *, reason="No reason given"):
         if member.id == self.bot.owner_id:
-            return await ctx.send(embed=err(
-                "ACCESS DENIED", "Leo will never ban the bot owner."))
+            return await self._punish_owner_attempt(ctx, "ban")
         await member.ban(reason=f"{ctx.author}: {reason}")
         await ctx.send(embed=ok("BANNED", f"{member.mention} ⟶ {reason}"))
         await self._log(ctx, "Ban", f"{member.mention} by {ctx.author.mention}: {reason}")
@@ -390,8 +420,7 @@ class Moderation(commands.Cog):
     @commands.has_permissions(kick_members=True)
     async def kick_cmd(self, ctx, member: discord.Member, *, reason="No reason given"):
         if member.id == self.bot.owner_id:
-            return await ctx.send(embed=err(
-                "ACCESS DENIED", "Leo will never kick the bot owner."))
+            return await self._punish_owner_attempt(ctx, "kick")
         await member.kick(reason=f"{ctx.author}: {reason}")
         await ctx.send(embed=ok("KICKED", f"{member.mention} ⟶ {reason}"))
         await self._log(ctx, "Kick", f"{member.mention} by {ctx.author.mention}: {reason}")
@@ -401,8 +430,7 @@ class Moderation(commands.Cog):
     async def timeout_cmd(self, ctx, member: discord.Member, duration: str,
                           *, reason="No reason given"):
         if member.id == self.bot.owner_id:
-            return await ctx.send(embed=err(
-                "ACCESS DENIED", "Leo will never mute the bot owner."))
+            return await self._punish_owner_attempt(ctx, "mute")
         seconds = parse_duration(duration)
         if not seconds or seconds > 28 * 86400:
             return await ctx.send(embed=err("USAGE", "`$to @user 5min/2h/7d [reason]` · max 28d"))
